@@ -378,6 +378,8 @@
 | `viewSelect` | boolean | 若为true，该区域内的动作在查看模式下亦可勾选和取消勾选，且在不勾选时置灰而非隐藏（可选） |
 | `boundMove` | array | 绑定动作，当角色卡没有同名动作时，该区域不渲染（可选） |
 | `color` | string | 动作色条颜色（CSS 颜色值，区域级兜底；可被 group / move 级覆盖） |
+| `exportArea` | string | 出口目标区域：该区域的动作被其他 playbook 导入时，落入此区域（缺省 = 原区域） |
+| `exportGroup` | string | 出口目标组：该区域的动作被其他 playbook 导入时，落入此组（缺省 = 原组） |
 
 > viewSelect 和 boundMove 都是为地城世界的法术规则特化的键，目的是实现“获得动作时获得法术区域”，“法术可随时遗忘/重新准备”的效果。
 

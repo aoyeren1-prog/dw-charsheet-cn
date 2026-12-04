@@ -1962,8 +1962,11 @@ function classMovesFlat(c){
   const items = [];
   moveListAreaKeys(c).forEach(areaKey => {
     const a = areaFor(c, areaKey);
-    (a.groups || []).forEach(g => (g.moves || []).forEach(m => items.push({kind:areaKey, name:m.name, html:m.text, source:c.name, group:g.key, classId:c.id})));
-    (a.moves || []).forEach(m => items.push({kind:areaKey, name:m.name, html:m.text, source:c.name, classId:c.id}));
+    // 区域声明的"出口"目标：exportArea 换区，exportGroup 换组；缺省保持原区域/原组
+    const kind = a.exportArea || areaKey;
+    const expGroup = a.exportGroup;
+    (a.groups || []).forEach(g => (g.moves || []).forEach(m => items.push({kind, name:m.name, html:m.text, source:c.name, group:(expGroup || g.key), classId:c.id})));
+    (a.moves || []).forEach(m => items.push({kind, name:m.name, html:m.text, source:c.name, group:expGroup, classId:c.id}));
   });
   return items;
 }

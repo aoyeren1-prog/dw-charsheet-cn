@@ -73,11 +73,14 @@
             "starting": {
                 "title": "起始动作", 
                 "type": "moveList", 
+                "exportArea": "advanced",
+                "exportGroup": "兼职",
                 "buttons": [ {"label": "动作", "position": "global", "action": "addMove"} ]
             }, 
             "advanced": {
                 "title": "进阶动作", 
                 "type": "moveList", 
+                "exportGroup": "兼职",
                 "buttons": [ {"label": "动作", "position": "global", "action": "addMove", "targetGroup": "custom"} ],
                 "groups": [
                     {"key": "adv", "label": "起始时从以下进阶动作中选择一项：", "minLevel": 1, "moves": []}, 

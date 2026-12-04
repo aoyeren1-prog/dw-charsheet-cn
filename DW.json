@@ -88,10 +88,11 @@
                 "elements": [ {"type": "inputGroup", "key": "bonds", "addLabel": "羁绊"} ]
             }, 
             "notes": {"title": "笔记", "type": "fillbox", "addCounter": true, "resetOnClassChange": false}, 
-            "starting": {"title": "起始动作", "type": "moveList"}, 
+            "starting": {"title": "起始动作", "type": "moveList", "exportArea": "advanced", "exportGroup": "兼职"}, 
             "advanced": {
                 "title": "进阶动作", 
                 "type": "moveList", 
+                "exportGroup": "兼职",
                 "groups": [
                     { "key": "2-5"   , "label": "当你的等级升至2~5，从下列动作中选择："          , "minLevel": 2, "moves": [] }, 
                     { "key": "6-10"  , "label": "当你的等级升至6~10，从下列动作或等级2~5的动作中选择：", "minLevel": 6, "moves": [] }, 

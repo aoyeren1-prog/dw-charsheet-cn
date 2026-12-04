@@ -110,7 +110,7 @@ https://github.com/rfkeepers/dw-playbooks-tex
 
 - 现状：资料边栏的所有动作、组合全都是同一配色，看起来容易眼花。
 - 后续有空时应该修改配色，让各种条目之间有些许差别，降低阅读负担。
-- 现状：playbook 内已支持定义 color，但边栏暂未支撑。
+- 现状：playbook 内已支持定义 color，**但边栏暂未支撑**。
 
 ### 2. fillbox 支持富文本
 
