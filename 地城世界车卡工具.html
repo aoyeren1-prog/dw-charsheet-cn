@@ -150,6 +150,8 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 .stat-card .n{font-size:13px;color:var(--ink-3);border-bottom:1px solid var(--paperline);padding-bottom:1px;white-space:nowrap}
 .stat-card .v{font-size:24px;font-weight:800}
 .stat-card .m{font-size:15px;font-weight:700;color:var(--ink-2)}
+.stat-card .m.penalized,.stat-card .v.penalized{color:var(--danger)}
+.stat-card.rep .n,.stat-card.rep .v,.stat-card.rep .m,.stat-card.rep input{color:var(--rep-color)}
 .stat-card input{width:100%;border:none;border-bottom:1px dashed var(--ink-5);text-align:center;font-size:24px;font-weight:800;background:transparent;color:var(--ink)}
 /* 无 boundStat 的标记：另起一行横排居中，超宽换行 */
 .loose-flags{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:2px}
@@ -689,13 +691,24 @@ function boundFlags(item, header){
   return h.stats.flags.filter(c =>
     c.boundStat !== undefined && (c.boundStat === item.id || c.boundStat === item.label));
 }
+// colorRep：取第一个已激活（离开初始档）的 colorRep 标记的颜色，没有则返回 null
+function repColorFor(item, header){
+  const h = header || headerFor(getClass(char.classId));
+  for(const c of boundFlags(item, h)){
+    if(c.effect === "colorRep" && (char.states[c.id] || 0) > 0) return c.color || null;
+  }
+  return null;
+}
 function fmtMod(m){return (m>0?"+":"")+m;}
 // 就地刷新调整值文本，省掉一次整表重渲染（输入框正在被编辑，不能重建）
 function refreshMods(){
   const header = headerFor(getClass(char.classId));
   header.stats.items.forEach(item => {
     const el = $q(`[data-mod="${cssEsc(item.id)}"]`);
-    if(el) el.textContent = fmtMod(effModOf(item, header));
+    if(el){
+      el.textContent = fmtMod(effModOf(item, header));
+      el.classList.toggle("penalized", statePenalty(item, header) > 0);
+    }
   });
 }
 // id 由规则作者自定，可能含引号或中文，放进选择器前要转义
@@ -1782,12 +1795,18 @@ function renderStatCard(item, header){
   const em = fmtMod(effModOf(item, header));
   // score 类属性数值与调整值分两行；modifier 类属性本身就是调整值，只有一行
   const isMod = item.type !== "score";
+  // modPenalty 生效（调整值被扣减）时，被减数字标深红
+  const penalized = statePenalty(item, header) > 0 ? " penalized" : "";
+  // colorRep 生效时，整个属性的字体颜色被覆盖为标记声明的颜色
+  const repColor = repColorFor(item, header);
+  const rep = repColor ? " rep" : "";
+  const repStyle = repColor ? ` style="--rep-color:${esc(repColor)}"` : "";
   const val = mode === "edit"
     ? numberControl(item, value, `stat:${item.id}`)
-    : `<div class="v"${isMod ? ` data-mod="${esc(item.id)}"` : ""}>${isMod ? em : esc(value)}</div>`;
-  const modRow = isMod ? "" : `<div class="m" data-mod="${esc(item.id)}">${em}</div>`;
+    : `<div class="v${isMod ? penalized : ""}"${isMod ? ` data-mod="${esc(item.id)}"` : ""}>${isMod ? em : esc(value)}</div>`;
+  const modRow = isMod ? "" : `<div class="m${penalized}" data-mod="${esc(item.id)}">${em}</div>`;
   const flags = boundFlags(item, header).map(c => renderFlagBtn(c)).join("");
-  return `<div class="stat-card"><div class="n">${esc(item.label || item.id)}</div>${val}${modRow}${flags}</div>`;
+  return `<div class="stat-card${rep}"${repStyle}><div class="n">${esc(item.label || item.id)}</div>${val}${modRow}${flags}</div>`;
 }
 
 // 标记按钮：点一次进下一档，到顶回 0。

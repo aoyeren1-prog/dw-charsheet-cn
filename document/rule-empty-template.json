@@ -1,6 +1,6 @@
 {
     "meta": {
-        "source": "此空规则模板应随代码更新保持维护，上次更新时间：26.11.26",
+        "source": "此空规则模板应随代码更新保持维护，上次更新时间：26.12.04",
         "classLabel": "Playbook",
         "header": {
             "charInfo": [
@@ -52,9 +52,11 @@
                 "flags": [
                     {
                         "id": "boundCond1", 
-                        "label": "状态A", 
+                        "label": "状态A-换色", 
                         "states": 2, 
-                        "boundStat": "stat1"
+                        "boundStat": "stat1",
+                        "effect": "colorRep",
+                        "color": "#c0392b"
                     },
                     {
                         "id": "boundCond2", 

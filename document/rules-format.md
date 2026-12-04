@@ -2,7 +2,7 @@
 
 面向**导入 / 定制整套规则**的进阶用法。只想改几个字段的，直接看 `DW-HouseRuleTest.json` 即可。
 
-> 备注：此文档应随代码更新保持维护，上次更新时间：**26.11.26**
+> 备注：此文档应随代码更新保持维护，上次更新时间：**26.12.04**
 
 ---
 
@@ -154,7 +154,8 @@
 | `label` | string | 是 | 按钮文字 |
 | `states` | number | 是 | 档数，最少 2 |
 | `boundStat` | string | 否 | 绑定属性 id/label，有则显示在该属性格下方，无则独立一行 |
-| `effect` | string | 否 | 机制效果：`"modPenalty"`（离开初始档则该属性调整值 −1），省略或其他值无效果；仅在有 `boundStat` 时生效 |
+| `effect` | string | 否 | 机制效果：`"modPenalty"`（离开初始档则该属性调整值 −1，且调整值数字标深红）；`"colorRep"`（把 `boundStat` 属性的字体颜色覆盖为 `color` 字段指定的颜色）；省略或其他值无效果；仅在有 `boundStat` 时生效 |
+| `color` | string | 否 | 仅 `effect: "colorRep"`：覆盖 `boundStat` 属性字体颜色的 CSS 颜色值 |
 | `symbols` | string[] | 否 | 自定义符号数组（长度须 ≥ `states`）；不写则画圆，填充比例 = 档位 /(档数−1) |
 | `resetOnClassChange` | boolean | 否 | 换 playbook 是否重置该标记（覆盖子块级；默认 `true`） |
 
@@ -163,6 +164,7 @@
 ```json
 "flags": [
   {"id": "weak", "label": "虚弱", "states": 2, "boundStat": "STR", "effect": "modPenalty"},
+  {"id": "shaken", "label": "动摇", "states": 2, "boundStat": "STR", "effect": "colorRep", "color": "#c0392b"},
   {"id": "exhausted", "label": "力竭", "states": 5, "symbols": ["□", "◔", "◐", "◕", "■"]}
 ]
 ```

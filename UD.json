@@ -19,12 +19,12 @@
                     { "id": "CHA", "label": "魅力", "type": "modifier", "min": -1, "max": 3, "default": 0 }
                 ], 
                 "flags": [
-                    { "id": "weak"    , "label": "虚弱", "states": 2, "boundStat": "STR" }, 
-                    { "id": "shaken"  , "label": "动摇", "states": 2, "boundStat": "DEX" }, 
-                    { "id": "sick"    , "label": "病弱", "states": 2, "boundStat": "CON" }, 
-                    { "id": "muddled" , "label": "糊涂", "states": 2, "boundStat": "INT" }, 
-                    { "id": "tired"   , "label": "疲惫", "states": 2, "boundStat": "WIS" }, 
-                    { "id": "stressed", "label": "压抑", "states": 2, "boundStat": "CHA" }
+                    { "id": "weak"    , "label": "虚弱", "states": 2, "boundStat": "STR", "effect": "colorRep", "color": "#c0392b" }, 
+                    { "id": "shaken"  , "label": "动摇", "states": 2, "boundStat": "DEX", "effect": "colorRep", "color": "#c0392b" }, 
+                    { "id": "sick"    , "label": "病弱", "states": 2, "boundStat": "CON", "effect": "colorRep", "color": "#c0392b" }, 
+                    { "id": "muddled" , "label": "糊涂", "states": 2, "boundStat": "INT", "effect": "colorRep", "color": "#c0392b" }, 
+                    { "id": "tired"   , "label": "疲惫", "states": 2, "boundStat": "WIS", "effect": "colorRep", "color": "#c0392b" }, 
+                    { "id": "stressed", "label": "压抑", "states": 2, "boundStat": "CHA", "effect": "colorRep", "color": "#c0392b" }
                 ]
             }, 
             "metrics": {
