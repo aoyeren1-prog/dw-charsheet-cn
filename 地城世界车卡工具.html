@@ -53,6 +53,21 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 .rules-actions{display:flex;gap:8px}
 .rules-actions button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;font-size:12px}
 .rules-actions button:hover{background:var(--panel3)}
+/* ===== 角色簿列表 ===== */
+#rosterPanel{position:static;top:auto}
+.roster-item{cursor:pointer}
+.roster-item:hover{border-color:var(--accent2-line)}
+.roster-item.current{border-color:var(--accent);background:var(--panel3)}
+.roster-item .roster-left{flex:1;display:flex;align-items:center;gap:4px;min-width:0}
+.roster-item .roster-name-wrap{position:relative;display:inline-flex;min-width:5em}
+.roster-item .roster-name{width:5em;min-width:5em;background:transparent;border:none;border-bottom:1px dashed transparent;color:var(--text);font-size:13px;padding:0;font-weight:400}
+.roster-item .roster-name:hover,.roster-item .roster-name:focus{border-bottom-color:var(--accent);outline:none}
+.roster-item .roster-name-sizer{position:absolute;visibility:hidden;white-space:pre;font-size:13px;font-family:inherit;top:0;left:0;pointer-events:none}
+.roster-item.current .roster-name{font-weight:700;color:var(--accent)}
+.roster-item .roster-class{flex:none;color:var(--muted);font-size:12.5px;white-space:nowrap}
+.roster-item .roster-btn{flex:none;background:var(--panel3);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:2px 8px;cursor:pointer;font-size:11px}
+.roster-item .roster-btn:hover{background:var(--accent2);color:var(--on-ink)}
+.roster-item .roster-btn.del:hover{background:var(--danger);color:var(--on-ink)}
 .toolbar button.mode-btn.view{background:var(--accent2-dim);color:var(--accent2-ink);border-color:var(--accent2-line)}
 
 /* ===== 主体 ===== */
@@ -347,12 +362,11 @@ input.mbox:disabled:hover{border-color:var(--ink-5)}
   <input type="file" id="fileRules" accept=".json,application/json" class="hidden">
   <button id="btnRulesPanel" title="管理规则栈">🗂 规则栈</button>
   <span class="spacer"></span>
+  <select id="charSelect" title="切换角色"></select>
+  <button id="btnAddChar" title="新建角色">新建</button>
   <button id="btnMode" class="mode-btn">👁 查看模式</button>
-  <button id="btnNew" title="清空并新建角色">新建角色</button>
-  <button id="btnImport">导入角色</button>
-  <button id="btnExport">导出角色</button>
+  <button id="btnRosterPanel" title="管理角色簿">🗂 角色簿</button>
   <button class="primary hidden" id="btnPrint">🖨 导出 PDF</button>
-  <input type="file" id="fileImport" accept=".json,application/json,.js,application/javascript,text/javascript" class="hidden">
 </div>
 
 <div id="rulesPanel" class="rules-panel hidden">
@@ -361,6 +375,18 @@ input.mbox:disabled:hover{border-color:var(--ink-5)}
   <div class="rules-list" id="rulesList"></div>
   <div class="rules-actions">
     <button id="btnClearRules">清空规则栈</button>
+  </div>
+</div>
+
+<div id="rosterPanel" class="rules-panel hidden">
+  <div class="rules-panel-head">角色簿</div>
+  <div class="rules-drop" id="rosterDrop">拖放角色 JSON 到此导入为新角色（可多个）</div>
+  <div class="rules-list" id="rosterList"></div>
+  <div class="rules-actions">
+    <button id="btnRosterNew">新建</button>
+    <button id="btnRosterImport">整册导入</button>
+    <button id="btnRosterExport">整册导出</button>
+    <button id="btnClearRoster">清空角色簿</button>
   </div>
 </div>
 
@@ -374,7 +400,7 @@ input.mbox:disabled:hover{border-color:var(--ink-5)}
   </div>
 </div>
 
-<div id="dropOverlay" class="drop-overlay hidden"><div class="drop-overlay-box">拖放角色 JSON 在此导入</div></div>
+<div id="dropOverlay" class="drop-overlay hidden"><div class="drop-overlay-box">拖放角色 JSON 到此导入为新角色（可多个）</div></div>
 
 <script>
 let DW_DATA = null, META = {}, HEADER = {charInfo:[], stats:{}, metrics:{}}, REF_SECTIONS = [], AREAS = {};
@@ -575,8 +601,10 @@ let searchKw = "";
 let lastSearchItems = [];
 let boxReg = {};
 let ruleStack = [];
-let customData = {classes:[], moveListMoves:{}, moveListGroups:{}};
-let char = null;  // 延迟初始化，等待 HEADER 就位
+let roster = [];          // 名册：[{id, name, char}]
+let activeId = null;      // 当前角色记录 id
+let customData = {classes:[]};   // 全局：仅自定义职业定义（动作/分组已随角色存）
+let char = null;          // 当前角色视图 = roster[activeId].char（引用）
 let TAG_COLOR_MAP = {};
 
 function uid(){ return "c"+Math.random().toString(36).slice(2,9); }
@@ -588,7 +616,8 @@ function uid(){ return "c"+Math.random().toString(36).slice(2,9); }
 //   states —— 标记档位，按 stats.flags[].id 存，0 即初始档
 function defaultChar(){
   const c = {classId:"", fields:{}, stats:{}, states:{},
-    areaData:{}, moveListSelections:{}, moveListGroupNames:{}, moveListNames:{}, moveListTexts:{}};
+    areaData:{}, moveListSelections:{}, moveListGroupNames:{}, moveListNames:{}, moveListTexts:{},
+    moveListMoves:{}, moveListGroups:{}};
   return c;
 }
 // 按 header 声明补齐字段初值。已有值不动，所以换职业时只补新出现的字段。
@@ -864,7 +893,7 @@ function lsGet(k){ try{return localStorage.getItem(k);}catch(e){return null;} }
 function lsSet(k,v){ try{localStorage.setItem(k,v);}catch(e){} }
 // 序列化前清理空结构（空数组/空对象），减小存档体积。
 // 这些空结构在运行时会被惰性重新初始化，load 后 normalizeChar/normalizeCustomData 也会补默认值，故清理无兼容风险。
-// 注意：char 的 fields/stats/states 是 usableChar() 判定存档有效性的必需键，即使为空也不能删。
+// 注意：char 的 fields/stats/states 是必需容器，即使为空也保留，方便加载后补全。
 const PRUNE_PROTECT = ["fields", "stats", "states"];
 function pruneEmpty(o, protect){
   if(Array.isArray(o)) return o;
@@ -883,7 +912,10 @@ function pruneEmpty(o, protect){
 function pruneChar(c){ return pruneEmpty(cloneDeep(c), PRUNE_PROTECT); }
 function pruneCustom(c){ return pruneEmpty(cloneDeep(c)); }
 function save(){
-  lsSet("dw-char", JSON.stringify(pruneChar(char)));
+  const rec = activeRecord();
+  if(rec) rec.char = char;   // char 是记录的引用，通常已同步；显式写回以防 char 被整体替换
+  lsSet("dw-roster", JSON.stringify(roster.map(r => ({id: r.id, name: r.name, char: pruneChar(r.char)}))));
+  lsSet("dw-active", JSON.stringify(activeId));
   lsSet("dw-custom", JSON.stringify(pruneCustom(customData)));
   lsSet("dw-ui", JSON.stringify({mode, refTab, introCollapsed}));
 }
@@ -898,11 +930,6 @@ function loadRules(){
 }
 function normalizeCustomData(){
   customData.classes = customData.classes || [];
-  customData.moveListMoves = customData.moveListMoves || {};
-  customData.moveListGroups = customData.moveListGroups || {};
-  // 补全缺失的 id
-  Object.values(customData.moveListMoves).forEach(byArea => Object.values(byArea||{}).forEach(arr => (arr||[]).forEach(m => { if(!m.id) m.id = uid(); })));
-  Object.values(customData.moveListGroups).forEach(byArea => Object.values(byArea||{}).forEach(arr => (arr||[]).forEach(g => { if(!g.key) g.key = uid(); })));
 }
 function normalizeChar(){
   char.fields = char.fields || {};
@@ -913,25 +940,103 @@ function normalizeChar(){
   char.moveListGroupNames = char.moveListGroupNames || {};
   char.moveListNames = char.moveListNames || {};
   char.moveListTexts = char.moveListTexts || {};
+  char.moveListMoves = char.moveListMoves || {};
+  char.moveListGroups = char.moveListGroups || {};
+  // 补全自定义动作 / 分组的 id
+  Object.values(char.moveListMoves).forEach(arr => (arr||[]).forEach(m => { if(!m.id) m.id = uid(); }));
+  Object.values(char.moveListGroups).forEach(arr => (arr||[]).forEach(g => { if(!g.key) g.key = uid(); }));
   // 补齐当前 header 新声明、而存档里还没有的字段
   seedChar(char, headerFor(getClass(char.classId)));
 }
-// 只认 fields/stats/states 三容器的新结构，旧的扁平存档直接丢弃
-function usableChar(saved){
-  return isObj(saved) && isObj(saved.fields) && isObj(saved.states);
+// ============ 名册（多角色） ============
+// 生成不重复的默认名（角色簿名独立于卡内姓名，默认"未命名角色 / 未命名角色2 / …"）
+function defaultRosterName(){
+  if(!roster.some(r => r.name === "未命名角色")) return "未命名角色";
+  let i = 2;
+  while(roster.some(r => r.name === ("未命名角色" + i))) i++;
+  return "未命名角色" + i;
+}
+// 判断是否为默认名（空 / "未命名角色" / "未命名角色N"）
+function isDefaultRosterName(n){
+  return !n || n === "未命名角色" || /^未命名角色\d+$/.test(n);
+}
+function newCharRecord(){
+  return {id: uid(), name: defaultRosterName(), char: defaultChar()};
+}
+function activeRecord(){
+  return roster.find(r => r.id === activeId) || null;
+}
+function rosterLabel(rec){
+  return (rec.name && rec.name.trim()) || "未命名角色";
+}
+// 确保名册非空、当前记录有效，并把 char 指向当前记录。
+// 依赖 header（normalizeChar 会 seedChar），须在 applyData 之后调用。
+function ensureChar(){
+  if(!roster.length) roster.push(newCharRecord());
+  if(!roster.find(r => r.id === activeId)) activeId = roster[0].id;
+  char = activeRecord().char;
+  normalizeChar();
+}
+// 名册结构变化后统一重渲染 + 存档
+function afterRosterChange(){
+  renderCharSelect();
+  renderClassSelect();
+  renderPlaybook();
+  renderRef();
+  renderRosterPanel();
+  save();
+}
+function switchChar(id){
+  const rec = roster.find(r => r.id === id);
+  if(!rec || id === activeId) return;
+  activeId = id;
+  char = rec.char;
+  afterRosterChange();
+}
+function addNewChar(){
+  const rec = newCharRecord();
+  roster.unshift(rec);   // 新角色插到顶部，与规则栈 / 顶部导入区一致
+  activeId = rec.id;
+  char = rec.char;
+  afterRosterChange();
+}
+function deleteChar(id){
+  const rec = roster.find(r => r.id === id);
+  if(!rec) return;
+  roster.splice(roster.indexOf(rec), 1);
+  if(activeId === id){
+    if(!roster.length) roster.push(newCharRecord());
+    activeId = roster[0].id;
+    char = roster[0].char;
+  }
+  afterRosterChange();
+}
+function clearRoster(){
+  roster = [newCharRecord()];
+  activeId = roster[0].id;
+  char = roster[0].char;
+  afterRosterChange();
+}
+function mergeClasses(classes){
+  const seen = new Set(customData.classes.map(x => x.id));
+  customData.classes = customData.classes.concat((classes||[]).filter(x => x && x.id && !seen.has(x.id)));
 }
 function load(){
   try{
-    const c=lsGet("dw-char");
-    if(c){
-      const saved = JSON.parse(c);
-      if(usableChar(saved)) char = Object.assign(defaultChar(), saved);
+    const rs = lsGet("dw-roster");
+    if(rs !== null){
+      const arr = JSON.parse(rs);
+      if(Array.isArray(arr)){
+        roster = arr.map(r => ({id: (r && r.id) || uid(), name: (r && r.name) || "", char: Object.assign(defaultChar(), (r && r.char) || {})}));
+      }
     }
-    const cu=lsGet("dw-custom"); if(cu) customData=JSON.parse(cu);
-    const ui=lsGet("dw-ui"); if(ui){ const u=JSON.parse(ui); if(u.mode==="view"||u.mode==="edit") mode=u.mode; if(u.refTab && REF_SECTIONS.some(s=>s.id===u.refTab)) refTab=u.refTab; if(typeof u.introCollapsed === "boolean") introCollapsed = u.introCollapsed; }
+    const act = lsGet("dw-active");
+    if(act !== null){ try{ activeId = JSON.parse(act); }catch(e){} }
+    const cu = lsGet("dw-custom"); if(cu){ try{ customData = JSON.parse(cu); }catch(e){} }
+    const ui = lsGet("dw-ui"); if(ui){ try{ const u = JSON.parse(ui); if(u.mode==="view"||u.mode==="edit") mode=u.mode; if(u.refTab && REF_SECTIONS.some(s=>s.id===u.refTab)) refTab=u.refTab; if(typeof u.introCollapsed === "boolean") introCollapsed = u.introCollapsed; }catch(e){} }
   }catch(e){}
   normalizeCustomData();
-  normalizeChar();
+  ensureChar();
 }
 
 /* ============ 渲染 ============ */
@@ -1505,6 +1610,49 @@ function renderClassSelect(){
     .concat(mergedClasses().map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`)).join("");
   el.value=char.classId||"";
 }
+
+function renderCharSelect(){
+  const el = $id("charSelect");
+  if(!el) return;
+  el.innerHTML = roster.map(r =>
+    `<option value="${esc(r.id)}"${r.id === activeId ? " selected" : ""}>${esc(rosterLabel(r))}</option>`
+  ).join("");
+}
+
+function renderRosterPanel(){
+  const list = $id("rosterList");
+  if(!list) return;
+  if(!roster.length){
+    list.innerHTML = '<div class="hint">（空）尚无角色。</div>';
+    return;
+  }
+  list.innerHTML = roster.map(r => {
+    const cls = getClass(r.char.classId);
+    const clsName = cls ? cls.name : "";
+    const cur = r.id === activeId;
+    return `<div class="rule-layer roster-item${cur ? " current" : ""}" data-roster-switch="${esc(r.id)}" title="点击空白处切换到该角色">
+      <span class="roster-left">
+        <span class="roster-name-wrap">
+          <input class="roster-name" type="text" data-roster-name="${esc(r.id)}" value="${esc(r.name || "")}" placeholder="未命名角色" title="角色簿短名（独立于卡内姓名）">
+          <span class="roster-name-sizer" aria-hidden="true"></span>
+        </span>
+        ${clsName ? `<span class="roster-class">（${esc(clsName)}）</span>` : ""}
+      </span>
+      <button class="roster-btn" data-roster-import="${esc(r.id)}" title="导入文件覆盖此角色">导入</button>
+      <button class="roster-btn" data-roster-export="${esc(r.id)}" title="导出此角色">导出</button>
+      <button class="roster-btn del" data-roster-del="${esc(r.id)}" title="删除此角色">✕</button>
+    </div>`;
+  }).join("");
+  autosizeRosterNames();
+}
+
+function autosizeRosterName(inp){
+  const sizer = inp.parentNode.querySelector(".roster-name-sizer");
+  if(!sizer) return;
+  sizer.textContent = inp.value || inp.placeholder || " ";
+  inp.style.width = (sizer.offsetWidth + 2) + "px";
+}
+function autosizeRosterNames(){ $qa(".roster-name").forEach(autosizeRosterName); }
 
 function renderPlaybook(){
   const root=$id("playbook");
@@ -2123,7 +2271,7 @@ function onClassChange(){
     });
   }
   const cls=getClass(char.classId);
-  if(!cls){ renderPlaybook(); return; }
+  if(!cls){ renderPlaybook(); renderRosterPanel(); return; }
   // 回填：需要重置的 metrics 有公式按公式、否则取 default；charInfo 与 stats 补空默认值
   const newHeader = headerFor(cls);
   newHeader.metrics.fields.forEach(f => {
@@ -2133,12 +2281,18 @@ function onClassChange(){
     if(v !== "" && v !== 0) char.fields[f.id] = v;
   });
   seedChar(char, newHeader);
-  renderPlaybook(); save();
+  renderPlaybook(); renderRosterPanel(); save();
 }
 
 APP_ROOT.addEventListener("input", e=>{
   const t=e.target, d=t.dataset||{};
   if(t.id==="refSearch"){ searchKw=t.value; const r=$id("refSearchResults"); if(r) r.innerHTML=searchResultsHtml(searchKw); return; }
+  if(d.rosterName!==undefined){
+    const rec = roster.find(r => r.id === d.rosterName);
+    if(rec){ rec.name = t.value; renderCharSelect(); }
+    autosizeRosterName(t);
+    save(); return;
+  }
   // 页首字段与属性共用一个分支：field: 写 char.fields，stat: 写 char.stats
   if(d.field!==undefined){
     const i = d.field.indexOf(":");
@@ -2206,6 +2360,7 @@ APP_ROOT.addEventListener("input", e=>{
 
 APP_ROOT.addEventListener("change", e=>{
   const t=e.target, d=t.dataset||{};
+  if(t.id==="charSelect"){ switchChar(t.value); return; }
   if(t.id==="classSelect"){ onClassChange(); return; }
   // charInfo 的数值字段可能被公式或 minLevel 依赖，改完整表重渲染
   if(d.field !== undefined && d.field.startsWith("field:") && t.type === "number"){
@@ -2295,6 +2450,17 @@ APP_ROOT.addEventListener("click", e=>{
   const t=e.target, d=t.dataset||{};
   // 点到弹层外面就收起来（点 caret 或选项时在 .sel-wrap 内，不受影响）
   if(!t.closest(".sel-wrap")) closeSelectMenus();
+  // 角色簿面板：行内按钮优先，行空白处切换
+  if(d.rosterName!==undefined){ return; }   // 点名字输入框时不触发切换
+  if(d.rosterImport!==undefined){ importCharIntoSlot(d.rosterImport); return; }
+  if(d.rosterExport!==undefined){ exportCharRecord(d.rosterExport); return; }
+  if(d.rosterDel!==undefined){
+    const rec = roster.find(r => r.id === d.rosterDel);
+    if(rec && confirm("确定删除「" + rosterLabel(rec) + "」？")) deleteChar(d.rosterDel);
+    return;
+  }
+  const rs = t.closest("[data-roster-switch]");
+  if(rs){ switchChar(rs.dataset.rosterSwitch); return; }
   if(d.introToggle!==undefined){ introCollapsed = !introCollapsed; renderPlaybook(); save(); return; }
   if(d.fieldMenu!==undefined){
     const menu = t.parentNode.querySelector(".sel-menu");
@@ -2401,10 +2567,9 @@ APP_ROOT.addEventListener("click", e=>{
 
 // moveList 操作函数
 function customGroupStore(areaKey){
-  if(!customData.moveListGroups) customData.moveListGroups = {};
-  if(!customData.moveListGroups[char.classId]) customData.moveListGroups[char.classId] = {};
-  if(!customData.moveListGroups[char.classId][areaKey]) customData.moveListGroups[char.classId][areaKey] = [];
-  return customData.moveListGroups[char.classId][areaKey];
+  if(!char.moveListGroups) char.moveListGroups = {};
+  if(!char.moveListGroups[areaKey]) char.moveListGroups[areaKey] = [];
+  return char.moveListGroups[areaKey];
 }
 
 // 确保 targetGroup 存在：模板里没有、自定义里也没有时，就建一个同 key 的分组
@@ -2441,8 +2606,8 @@ function deleteMoveFromMoveList(key){
 }
 
 function deleteGroupFromMoveList(areaKey, groupKey){
-  if(!customData.moveListGroups || !customData.moveListGroups[char.classId]) return;
-  const groups = customData.moveListGroups[char.classId][areaKey];
+  if(!char.moveListGroups || !char.moveListGroups[areaKey]) return;
+  const groups = char.moveListGroups[areaKey];
   if(!groups) return;
   const i = groups.findIndex(g => g.key === groupKey);
   if(i === -1) return;
@@ -2467,9 +2632,8 @@ function deleteGroupFromMoveList(areaKey, groupKey){
 
 // 获取区域的自定义 groups
 function moveListCustomGroups(areaKey){
-  if(!customData.moveListGroups) return [];
-  if(!customData.moveListGroups[char.classId]) return [];
-  return customData.moveListGroups[char.classId][areaKey] || [];
+  if(!char.moveListGroups) return [];
+  return char.moveListGroups[areaKey] || [];
 }
 
 function toggleMoveListMove(areaKey, selKey, checked){
@@ -2536,12 +2700,11 @@ function collectMovesInArea(areaKey){
   return all;
 }
 
-// 自定义动作统一存储在 customData.moveListMoves[classId][areaKey]
+// 自定义动作按角色存储在 char.moveListMoves[areaKey]
 function moveListCustomMoves(areaKey){
-  if(!customData.moveListMoves) customData.moveListMoves = {};
-  if(!customData.moveListMoves[char.classId]) customData.moveListMoves[char.classId] = {};
-  if(!customData.moveListMoves[char.classId][areaKey]) customData.moveListMoves[char.classId][areaKey] = [];
-  return customData.moveListMoves[char.classId][areaKey];
+  if(!char.moveListMoves) char.moveListMoves = {};
+  if(!char.moveListMoves[areaKey]) char.moveListMoves[areaKey] = [];
+  return char.moveListMoves[areaKey];
 }
 
 function bind(){
@@ -2553,16 +2716,12 @@ function bind(){
     restoreRefDetails(ds);
     save();
   });
-  $id("btnNew").addEventListener("click", ()=>{
-    if(confirm("确定清空当前角色及所有自定义数据？")){
-      char=defaultChar();
-      customData={classes:[], moveListMoves:{}, moveListGroups:{}};
-      renderClassSelect(); renderPlaybook(); save();
-    }
+  $id("charSelect").addEventListener("change", e => { switchChar(e.target.value); });
+  $id("btnAddChar").addEventListener("click", addNewChar);
+  $id("btnRosterPanel").addEventListener("click", ()=>{
+    $id("rosterPanel").classList.toggle("hidden");
+    renderRosterPanel();
   });
-  $id("btnExport").addEventListener("click", exportJSON);
-  $id("btnImport").addEventListener("click", ()=>$id("fileImport").click());
-  $id("fileImport").addEventListener("change", importJSON);
   $id("btnImportRules").addEventListener("click", ()=>$id("fileRules").click());
   $id("fileRules").addEventListener("change", importRules);
   $id("btnRulesPanel").addEventListener("click", ()=>{
@@ -2576,10 +2735,19 @@ function bind(){
     window.print();
   });
 
+  // ===== 角色簿面板 =====
+  $id("btnRosterNew").addEventListener("click", addNewChar);
+  $id("btnRosterImport").addEventListener("click", importBinder);
+  $id("btnRosterExport").addEventListener("click", exportBinder);
+  $id("btnClearRoster").addEventListener("click", ()=>{
+    if(confirm("确定清空整个角色簿（删除全部角色）？")) clearRoster();
+  });
+
   // ===== 拖放导入 =====
   const dropOverlay = $id("dropOverlay");
   const playbook = $id("playbook");
   const rulesDrop = $id("rulesDrop");
+  const rosterDrop = $id("rosterDrop");
   let dragDepth = 0;
   function showDropOverlay(){
     const r = playbook.getBoundingClientRect();
@@ -2616,7 +2784,7 @@ function bind(){
     e.preventDefault();
     e.stopPropagation();
     hideDropOverlay();
-    importJSONFile(e.dataTransfer.files[0]);
+    Array.from(e.dataTransfer.files).forEach(importCharFile);
   });
   rulesDrop.addEventListener("dragover", e => { e.preventDefault(); rulesDrop.classList.add("drag-over"); });
   rulesDrop.addEventListener("dragleave", () => rulesDrop.classList.remove("drag-over"));
@@ -2627,68 +2795,144 @@ function bind(){
     hideDropOverlay();
     Array.from(e.dataTransfer.files).forEach(importRulesFile);
   });
+  rosterDrop.addEventListener("dragover", e => { e.preventDefault(); rosterDrop.classList.add("drag-over"); });
+  rosterDrop.addEventListener("dragleave", () => rosterDrop.classList.remove("drag-over"));
+  rosterDrop.addEventListener("drop", e => {
+    e.preventDefault();
+    e.stopPropagation();
+    rosterDrop.classList.remove("drag-over");
+    Array.from(e.dataTransfer.files).forEach(importCharFile);
+  });
 }
 
-// 导出文件名里的角色名：取 charInfo 第一个有值的文本字段
-function charDisplayName(){
-  const f = headerFor(getClass(char.classId)).charInfo
-    .find(f => (f.type || "text") === "text" && char.fields[f.id]);
-  return f ? String(char.fields[f.id]) : "";
+// ============ 导出 / 导入 ============
+function downloadJSON(payload, filename){
+  const text = JSON.stringify(payload, null, 2);
+  const blob = new Blob([text], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
 }
-function exportJSON(){
-  const payload={kind:"dw-card-export",version:5,character:pruneChar(char),custom:pruneCustom(customData),exportedAt:new Date().toISOString()};
-  const text=JSON.stringify(payload,null,2);
-  const blob=new Blob([text],{type:"application/json"});
-  const a=document.createElement("a");
-  a.href=URL.createObjectURL(blob);
-  a.download=(charDisplayName()||"角色")+"-角色卡.json";
-  a.click(); URL.revokeObjectURL(a.href);
+
+// 导出单个角色（按记录 id）
+function exportCharRecord(id){
+  const rec = roster.find(r => r.id === id);
+  if(!rec) return;
+  const prefix = isDefaultRosterName(rec.name) ? "" : rec.name.trim();
+  downloadJSON({kind:"dw-card-export", version:5, name: rec.name, character:pruneChar(rec.char), custom:pruneCustom(customData), exportedAt:new Date().toISOString()},
+    (prefix ? prefix + "-" : "") + "角色卡.json");
 }
-function importJSONFile(f){
-  if(!f) return;
-  const reader=new FileReader();
-  reader.onload=()=>{
-    const text=String(reader.result||"");
-    let data=null;
-    try{ data=JSON.parse(text); }
-    catch(err){
-      const m=text.match(/window\.DW_CARD\s*=\s*([\s\S]*);\s*$/);
-      if(m){ try{ data=JSON.parse(m[1]); }catch(e2){} }
-    }
-    if(!data){ alert("无法识别的文件：应为 JSON（兼容旧的 window.DW_CARD 格式）。"); return; }
-    if(data.kind==="dw-card-export"){
-      if(data.character && !usableChar(data.character)){
-        alert("这张角色卡是旧版格式（扁平字段），当前版本不再支持，请重新车卡。");
-        return;
-      }
-      if(data.character) char=Object.assign(defaultChar(),data.character);
-      if(data.custom) customData=data.custom;
-      normalizeChar();
-      alert("已导入角色与自定义数据。");
-    } else if(data.classes||data.moveListMoves||data.moveListGroups){
-      customData={classes:(data.classes||[]).concat(customData.classes||[]),
-        moveListMoves:Object.assign(customData.moveListMoves||{},data.moveListMoves||{}),
-        moveListGroups:Object.assign(customData.moveListGroups||{},data.moveListGroups||{})};
-      alert("已导入自定义数据。");
-    } else { alert("无法识别的数据。"); }
-    normalizeCustomData();
-    renderClassSelect(); renderPlaybook(); save();
+
+// 整册导出（备份 / 跨机器迁移）
+function exportBinder(){
+  downloadJSON({kind:"dw-binder-export", version:1,
+    characters: roster.map(r => ({id:r.id, name:r.name, char:pruneChar(r.char)})),
+    custom: pruneCustom(customData), exportedAt: new Date().toISOString()},
+    "角色簿-整册.json");
+}
+
+function readJSONFile(f, cb){
+  const reader = new FileReader();
+  reader.onload = () => {
+    try{ cb(JSON.parse(String(reader.result||"")), null); }
+    catch(err){ cb(null, err); }
   };
   reader.readAsText(f);
 }
-function importJSON(e){
-  importJSONFile(e.target.files[0]);
-  e.target.value="";
+
+// 从单角色文件里抽出 char + classes；不是单角色则返回 null
+function extractChar(data){
+  if(data && data.kind === "dw-card-export" && isObj(data.character)){
+    return {name: data.name || "", char: data.character, classes: (data.custom && data.custom.classes) || []};
+  }
+  return null;
+}
+
+function appendCharRecord(name, charObj, classes){
+  if(classes && classes.length) mergeClasses(classes);
+  const c = Object.assign(defaultChar(), charObj);
+  const rec = {id: uid(), name: (name && name.trim()) || defaultRosterName(), char: c};
+  roster.unshift(rec);   // 导入的角色也插到顶部
+  activeId = rec.id;
+  char = rec.char;
+  normalizeChar();
+  afterRosterChange();
+}
+
+// 应用整册文件（替换名册）。返回 true 表示"是整册文件（已处理或用户取消）"，false 表示不是整册。
+function applyBinder(data){
+  if(!data || data.kind !== "dw-binder-export" || !Array.isArray(data.characters)) return false;
+  if(!confirm("将用整册文件替换当前名册（共 " + data.characters.length + " 个角色）？")) return true;
+  roster = data.characters.map(r => ({id:(r&&r.id)||uid(), name:(r&&r.name)||"", char:Object.assign(defaultChar(), (r&&r.char)||{})}));
+  if(data.custom && Array.isArray(data.custom.classes)) customData.classes = data.custom.classes;
+  normalizeCustomData();
+  activeId = null;
+  ensureChar();
+  afterRosterChange();
+  return true;
+}
+
+// 拖放 / 追加导入：单角色追加、整册替换、纯职业数据合并
+function importCharFile(f){
+  if(!f) return;
+  readJSONFile(f, (data, err) => {
+    if(err || !data){ alert("无法识别的角色文件（应为 JSON）。"); return; }
+    if(applyBinder(data)) return;
+    const ex = extractChar(data);
+    if(ex){ appendCharRecord(ex.name, ex.char, ex.classes); return; }
+    if(Array.isArray(data.classes)){ mergeClasses(data.classes); afterRosterChange(); return; }
+    alert("无法识别的角色文件。");
+  });
+}
+
+// 角色簿「整册导入」按钮：文件选择器 + 整册替换
+function importBinder(){
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".json,application/json";
+  input.onchange = e => {
+    const f = e.target.files[0];
+    if(!f) return;
+    readJSONFile(f, (data, err) => {
+      if(err || !data){ alert("无法识别的整册文件（应为 JSON）。"); return; }
+      if(!applyBinder(data)) alert("请选择整册文件（dw-binder-export）。");
+    });
+  };
+  input.click();
+}
+
+// 行内「导入」：覆盖某个角色槽位
+function importCharIntoSlot(id){
+  const rec = roster.find(r => r.id === id);
+  if(!rec) return;
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".json,application/json";
+  input.onchange = e => {
+    const f = e.target.files[0];
+    if(!f) return;
+    readJSONFile(f, (data, err) => {
+      if(err || !data){ alert("无法识别的角色文件（应为 JSON）。"); return; }
+      const ex = extractChar(data);
+      if(!ex){ alert("请选择单角色卡文件（dw-card-export）。"); return; }
+      const c = Object.assign(defaultChar(), ex.char);
+      if(confirm("将用「" + (ex.name || "未命名角色") + "」覆盖「" + rosterLabel(rec) + "」？")){
+        rec.char = c;
+        if(ex.name && ex.name.trim()) rec.name = ex.name;
+        if(ex.classes && ex.classes.length) mergeClasses(ex.classes);
+        if(rec.id === activeId){ char = rec.char; }
+        normalizeChar();
+        afterRosterChange();
+      }
+    });
+  };
+  input.click();
 }
 
 function effectiveRules(){
   return ruleStack.reduce((acc, layer) => deepMerge(acc, layer.data), {});
-}
-// char 的字段集取决于 header，所以必须在 applyData 之后才能建。
-// 规则换了之后也要再补一次：新规则可能声明了旧存档里没有的字段。
-function ensureChar(){
-  if(!char) char = defaultChar();
-  else normalizeChar();
 }
 function applyEffective(){
   applyData(effectiveRules());
@@ -2698,7 +2942,7 @@ function applyEffective(){
     save();
     return;
   }
-  renderClassSelect(); renderPlaybook(); renderRef(); save();
+  renderCharSelect(); renderClassSelect(); renderPlaybook(); renderRef(); renderRosterPanel(); save();
 }
 function checkAffected(after){
   const items = [];
@@ -2778,7 +3022,6 @@ function clearRules(){
   if(ruleStack.length && !confirm("确定清空整个规则栈（移除全部 "+ruleStack.length+" 层）？")) return;
   ruleStack = [];
   saveRules();
-  lsSet("dw-rules", "");   // 同时清掉旧版的单份规则键，避免残留
   applyData(null);
   renderNoRules();
   save();
@@ -2821,27 +3064,29 @@ function renderNoRules(){
   $id("playbook").innerHTML = '<div class="empty">⚠️ 未加载规则<br><br>请点「📥 导入规则」导入第一份规则 JSON（底层，需包含 classes）。之后可继续导入规则包叠加。</div>';
   const sel = $id("classSelect");
   if(sel) sel.innerHTML = `<option value="">—— 选择${esc(getClassLabel())} ——</option>`;
+  renderCharSelect();
   renderRef();
   renderRulesPanel();
+  renderRosterPanel();
 }
 
 function init(){
   const start = () => {
     loadRules();
     applyData(effectiveRules());
-    // char 的字段集由 header 决定，必须在 applyData 之后建
-    ensureChar();
+    load();
     if(!DW_DATA || !DW_DATA.classes || !DW_DATA.classes.length){
       renderNoRules();
       bind();
       return;
     }
-    load();
+    renderCharSelect();
     renderClassSelect();
     renderPlaybook();
     renderRef();
     bind();
     renderRulesPanel();
+    renderRosterPanel();
   };
 
   start();
