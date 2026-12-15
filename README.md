@@ -12,7 +12,7 @@
 ## 快速开始
 
 1. 下载 `地城世界车卡工具.html`，以及规则数据（`DW.json` 地城世界 / `UD.json` 无限地城），或在 **Releases** 页面获取
-2. 双击打开 HTML，点右上角 **「📥 规则」** 选择对应的规则 JSON（如 `DW.json` 或 `UD.json`）。
+2. 双击打开 HTML，点左上角 **「📥 导入规则」** 选择对应的规则 JSON（如 `DW.json` 或 `UD.json`），或直接将规则 JSON 拖放到「🗂 规则栈」面板中。
 3. 开始车卡。规则会自动存进浏览器，刷新后无需重新导入。
 
 > 角色数据存 `localStorage`，换浏览器/清缓存会丢；重要角色请用工具内「导出」备份成 JSON。
@@ -21,10 +21,10 @@
 
 ## 规则 JSON 格式
 
-规则数据是一个 JSON 文件，顶层含 `meta`（配置）、`classes`（职业）、资料内容键（如 `basicMoves`、`spells` 等）。所有板块名、动作分类、属性模型都由 `meta` 驱动。
+规则数据是一个 JSON 文件，顶层含 `meta`（配置）、`classes`（职业）、`reference`（资料边栏内容）。所有板块名、动作分类、属性模型都由 `meta` 驱动。
 
 - 只想**改几个字段**：看 `DW-HouseRuleTest.json` 示例即可。
-- 想**导入 / 定制整套规则**：见 [`document/rules-format.md`](document\rules-format.md)（完整字段、类型、标记语法、公式、分层合并）。
+- 想**导入 / 定制整套规则**：见 [`document/rules-format.md`](document/rules-format.md)（完整字段、类型、标记语法、公式、分层合并）。
 
 ---
 
@@ -32,14 +32,14 @@
 
 环境需 Python 3 与 Node.js。
 
-> `builder\app_template.html` 是含占位符的模板，不能直接双击使用；需经 `build.py` 内联 `merge_rules.js` 组装出成品 `地城世界车卡工具.html`。
+> `src\app_template.html` 是含占位符的模板，不能直接双击使用；需经 `build.py` 内联 `style.css`、`merge_rules.js` 与 `js\*.js` 组装出成品 `地城世界车卡工具.html`（构建时会自动调用 `node --check` 校验合并后的 JS 语法）。
 
 ```powershell
-# 1) 把模板组装成最终 HTML
-python builder\build.py
+# 1) 把模板与源码组装成最终 HTML
+python src\build.py
 
 # 2) 把底层 + 规则包深合并成一份稳定规则
-node builder\merge_rules.js DW.json my-classpack.json -o merged.json
+node src\merge_rules.js DW.json my-classpack.json -o merged.json
 ```
 
 ---
@@ -47,18 +47,22 @@ node builder\merge_rules.js DW.json my-classpack.json -o merged.json
 ## 目录结构
 
 ```
-├─ builder\                     ← 源码与脚本
-│   ├─ app_template.html        ← UI 与逻辑
-│   ├─ build.py                 ← 模板 → 成品 转换脚本
-│   └─ merge_rules.js           ← 合并规则脚本（deepMerge 与 app_template.html 同步）
+├─ src\                         ← 源码与脚本
+│   ├─ app_template.html        ← HTML 模板骨架
+│   ├─ style.css                ← 样式表
+│   ├─ js\                      ← 前端逻辑模块（state / markdown / formula / render_* / events）
+│   ├─ build.py                 ← 模板 → 成品 组装与语法校验脚本
+│   └─ merge_rules.js           ← 合并规则脚本（deepMerge 唯一实现，内联进成品）
 ├─ document\                    ← 文档
-│   └─ rules-format.md          ← 规则 JSON 格式完整参考
+│   ├─ rules-format.md          ← 规则 JSON 格式完整参考
 │   └─ rule-empty-template.json ← 规则 JSON 模板
+├─ tool\                        ← 辅助工具
+│   └─ compact-rule.py          ← 规则 JSON 压缩格式化脚本
 ├─ 地城世界车卡工具.html         ← 成品工具
 ├─ DW.json                      ← 地城世界 Dungeon World 规则
 ├─ DW-HouseRuleTest.json        ← 房规示例
 ├─ UD.json                      ← 无限地城 Unlimited Dungeons 规则
-├─ UD-DistantShoresPack.json    ← 远岸风景补充包 Distant Shores Pack 规则
+├─ UD-DistantShoresPack.json    ← 远岸补充包 Distant Shores Pack 规则
 ├─ README.md / LICENSE / .gitignore / ...
 ```
 
@@ -105,6 +109,10 @@ https://github.com/rfkeepers/dw-playbooks-tex
 ## TODO
 
 众所周知，工具这玩意是越更新，待办事项越多。
+
+### 0. UD.json 校对
+
+目前我的 UD 翻译校对工作还在进行中，完成后要把 UD.json 与最终发布版译稿对齐。
 
 ### 1. 微调资料边栏样式
 

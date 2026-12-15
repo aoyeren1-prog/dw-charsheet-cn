@@ -1,0 +1,349 @@
+:root{
+  /* ===== 主题配色：改这里即可整体换肤 ===== */
+  /* 应用外壳（背景/工具栏） */
+  --bg:#20242c; --panel:#262b35; --panel2:#2d3340; --panel3:#38404e; --line:#3d4554;
+  --text:#e8eaf0; --muted:#98a2b3;
+  --accent:#c8a24b; --accent-hover:#d7b25e; --accent-ink:#1a1408;
+  --accent2:#5b8def; --accent2-dim:#2c3a4d; --accent2-ink:#cfe0f5; --accent2-line:#3d5470;
+  /* 角色卡纸面 */
+  --paper:#ffffff; --paper-2:#fafbfc; --ink:#1a1d24;
+  --ink-2:#333333; --ink-3:#555555; --ink-4:#777777; --ink-5:#999999;
+  --paperline:#cfd4dd;
+  --line-2:#9aa; --line-3:#bbb; --line-4:#ccc; --line-5:#ddd;
+  --warn:#b06a1a; --danger:#c0392b; --danger-bg:#fdecea;
+  --tag-bg:#e0e0e0; --tag-ink:#000000; --on-ink:#ffffff;
+  /* 阴影与遮罩（换肤时可一并调整投影深浅 / 遮罩透明度） */
+  --shadow:rgba(0,0,0,.4); --shadow-soft:rgba(0,0,0,.18); --scrim:rgba(0,0,0,.45);
+  /* 资料边栏（默认跟随纸面，可单独覆盖以区别于角色卡） */
+  --ref-paper:var(--paper); --ref-ink:var(--ink);
+  --ref-ink-2:var(--ink-2); --ref-ink-3:var(--ink-3); --ref-ink-4:var(--ink-4); --ref-ink-5:var(--ink-5);
+  --ref-paperline:var(--paperline); --ref-line-4:var(--line-4); --ref-line-5:var(--line-5);
+}
+*{box-sizing:border-box}
+input,select,textarea,button{font-family:inherit}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;font-size:14px;line-height:1.55}
+
+/* ===== 工具栏 ===== */
+.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:100}
+.toolbar h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.5px}
+.toolbar select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:13px;max-width:180px}
+.toolbar .spacer{flex:1}
+.toolbar button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer;font-size:13px}
+.toolbar button:hover{background:var(--panel3)}
+.toolbar button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.toolbar button.primary:hover{background:var(--accent-hover)}
+.toolbar button.mode-btn{background:var(--accent2);color:var(--on-ink);border-color:var(--accent2);font-weight:600}
+
+/* ===== 规则栈面板 ===== */
+.rules-panel{background:var(--panel);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-direction:column;gap:8px;position:sticky;top:53px;z-index:99}
+.rules-panel.hidden{display:none}
+.rules-panel-head{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.5px}
+.rules-list{display:flex;flex-direction:column;gap:4px}
+.rule-layer{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px}
+.rule-layer-name{flex:1;color:var(--text);word-break:break-all}
+.rule-tag{font-size:10px;color:var(--accent2);border:1px solid var(--accent2);border-radius:4px;padding:0 5px;white-space:nowrap}
+.rules-actions{display:flex;gap:8px}
+.rules-actions button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;font-size:12px}
+.rules-actions button:hover{background:var(--panel3)}
+/* ===== 角色簿列表 ===== */
+#rosterPanel{position:static;top:auto}
+.roster-item{cursor:pointer}
+.roster-item:hover{border-color:var(--accent2-line)}
+.roster-item.current{border-color:var(--accent);background:var(--panel3)}
+.roster-item .roster-left{flex:1;display:flex;align-items:center;gap:4px;min-width:0}
+.roster-item .roster-name-wrap{position:relative;display:inline-flex;min-width:5em}
+.roster-item .roster-name{width:5em;min-width:5em;background:transparent;border:none;border-bottom:1px dashed transparent;color:var(--text);font-size:13px;padding:0;font-weight:400}
+.roster-item .roster-name:hover,.roster-item .roster-name:focus{border-bottom-color:var(--accent);outline:none}
+.roster-item .roster-name-sizer{position:absolute;visibility:hidden;white-space:pre;font-size:13px;font-family:inherit;top:0;left:0;pointer-events:none}
+.roster-item.current .roster-name{font-weight:700;color:var(--accent)}
+.roster-item .roster-class{flex:none;color:var(--muted);font-size:12.5px;white-space:nowrap}
+.roster-item .roster-btn{flex:none;background:var(--panel3);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:2px 8px;cursor:pointer;font-size:11px}
+.roster-item .roster-btn:hover{background:var(--accent2);color:var(--on-ink)}
+.roster-item .roster-btn.del:hover{background:var(--danger);color:var(--on-ink)}
+.toolbar button.mode-btn.view{background:var(--accent2-dim);color:var(--accent2-ink);border-color:var(--accent2-line)}
+
+/* ===== 主体 ===== */
+.wrap{max-width:1440px;margin:0 auto;padding:18px 14px 60px}
+.main-cols{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
+@media(max-width:1120px){.main-cols{grid-template-columns:1fr}}
+/* 规则没声明 refSections：边栏整个不存在，角色卡保持宽度居中 */
+.main-cols.no-ref{display:block}
+.main-cols.no-ref .playbook{max-width:900px;margin:0 auto}
+.playbook{background:var(--paper);color:var(--ink);border-radius:6px;padding:20px 22px;min-height:600px;box-shadow:0 4px 24px var(--shadow)}
+
+/* ===== 参考资料边栏 (浅色) ===== */
+.ref{position:sticky;top:64px;max-height:calc(100vh - 80px);overflow:hidden;background:var(--ref-paper);color:var(--ref-ink);border:1px solid var(--ref-line-4);border-radius:8px;display:flex;flex-direction:column}
+.ref-tabs{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--ref-paperline);background:var(--ref-paper)}
+.ref-tab{flex:1 1 auto;min-width:0;background:transparent;color:var(--ref-ink-4);border:none;padding:9px 10px;cursor:pointer;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:2px solid transparent}
+.ref-tab.active{color:var(--ref-ink);border-bottom-color:var(--accent);font-weight:600}
+.ref-body{flex:1;min-height:0;overflow:auto;padding:12px 14px}
+.ref-empty{color:var(--ref-ink-4);font-size:12.5px;text-align:center;padding:30px 10px}
+.ref-sec{font-size:12.5px;font-weight:700;color:var(--ref-ink);margin:14px 0 6px;letter-spacing:.5px;border-bottom:1px solid var(--ref-paperline);padding-bottom:3px}
+.ref-sec:first-child{margin-top:0}
+.ref-intro{font-size:12px;color:var(--ref-ink-2);margin-bottom:8px}
+.rmv{border:1px solid var(--ref-line-4);border-radius:6px;margin-bottom:7px;background:var(--ref-paper);position:relative}
+.rmv summary{display:flex;align-items:center;gap:6px;padding:7px 9px;cursor:pointer;font-size:13px;font-weight:600;color:var(--ref-ink);list-style:none}
+.rmv summary::before{content:"▸";color:var(--ref-ink-4);font-size:10px;flex:none}
+.rmv[open] summary::before{content:"▾"}
+.rmv summary::-webkit-details-marker{display:none}
+.rmv summary .src{font-size:10.5px;font-weight:400;color:var(--ref-ink-4);margin-left:auto;white-space:nowrap}
+.rmv .rmv-b{margin-left:6px;padding:1px 6px;border-radius:4px;font-size:11px;border:1px solid var(--accent);color:var(--accent);background:transparent;cursor:pointer}
+.rmv .rmv-b:hover{background:var(--accent);color:var(--accent-ink)}
+.rmv .rmv-t{padding:6px 9px 8px;font-size:12px;color:var(--ref-ink-2);border-top:1px solid var(--ref-paperline)}
+.rmv .rmv-foot{padding:0 9px 8px;text-align:right}
+.rmv .rmv-t p{margin:3px 0}
+.rmv .rmv-t ul{margin:3px 0;padding-left:18px}
+.rmv .rmv-t .tag{background:var(--tag-bg);color:var(--tag-ink);border-radius:3px;padding:0 4px;font-size:12px}
+.ref-search{width:100%;background:var(--ref-paper);color:var(--ref-ink);border:1px solid var(--ref-line-5);border-radius:6px;padding:7px 9px;font-size:13px;margin-bottom:4px}
+.mv .mv-imp{flex:none;padding:1px 6px;border-radius:4px;font-size:11px;border:1px solid var(--accent);color:var(--accent);background:transparent;cursor:pointer}
+.mv .mv-imp:hover{background:var(--accent);color:var(--accent-ink)}
+/* 资料分组：无边框，样子就是一条可点开合的标题，组内动作卡铺满边栏整宽 */
+.ref-grp{margin:14px 0 6px}
+.ref-grp:first-child{margin-top:0}
+.ref-grp>summary{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;font-size:12.5px;font-weight:700;color:var(--ref-ink);letter-spacing:.5px;border-bottom:1px solid var(--ref-paperline);padding-bottom:3px;margin-bottom:6px}
+.ref-grp>summary::-webkit-details-marker{display:none}
+.ref-grp>summary::before{content:"▸";color:var(--ref-ink-4);font-size:10px;flex:none}
+.ref-grp[open]>summary::before{content:"▾"}
+/* 边栏里的纯文本串：与动作正文 .mv-t 同字号 */
+.ref .md{font-size:12px;margin:6px 0}
+.tag{background:var(--tag-bg);color:var(--tag-ink);border-radius:3px;padding:0 4px;font-size:12px;display:inline-block}
+.tag-item{margin-bottom:6px;font-size:12px;color:var(--ref-ink-2);line-height:1.6}
+.tag-item .tag{margin-right:4px}
+
+/* ===== 页头：职业名 + intro + charInfo ===== */
+.pb-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:10px;margin-bottom:12px}
+.pb-class{font-size:32px;font-weight:800;letter-spacing:1px;line-height:1.1}
+.intro-toggle{border:none;background:transparent;color:var(--ink-2);cursor:pointer;font-size:32px;line-height:1;padding:0 2px;vertical-align:middle}
+.intro-toggle:hover{color:var(--accent)}
+.pb-intro{font-size:12.5px;color:var(--ink-2);line-height:1.6;margin:-6px 0 12px}
+.pb-intro.collapsed{display:none}
+
+/* --info-w 是字段基准宽；字段的 flex 声明按它的倍数折算成显式宽度，
+   不走 flex-grow，否则 basis:0 的那一格会把全部剩余空间吃掉 */
+.pb-info{--info-w:68px;display:flex;gap:14px;flex-wrap:wrap;font-size:12px;align-items:flex-end}
+.pb-info .it{display:flex;flex-direction:column;flex:none;width:var(--info-w)}
+/* 轨道的宽度由格数决定，不受基准宽约束 */
+.pb-info .it.it-track{width:auto}
+.pb-info .it .k{font-size:10px;color:var(--ink-4)}
+.pb-info .it .v{font-size:16px;font-weight:700;word-break:break-word}
+.pb-info input{background:transparent;border:none;border-bottom:1px dashed var(--ink-5);font-size:16px;font-weight:700;color:var(--ink);width:100%;min-width:0;text-align:left}
+.pb-info .it .track{height:22px;align-content:center}
+.pb-info .it .track .trc{width:18px;height:18px}
+
+/* ===== 属性 + 数值 ===== */
+.pb-stats{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center;margin-bottom:12px}
+/* 属性块按内容收窄后整体居中，这样 prompt 能与最左侧属性卡左沿对齐 */
+.stat-block{display:inline-flex;flex-direction:column;gap:4px;max-width:100%}
+.pb-stats > .stat-block{justify-self:center}
+.stat-prompt{font-size:11px;color:var(--ink-5);line-height:1.3}
+.stat-grid{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+/* 宽度有下限，label 更宽时被撑开 */
+.stat-card{flex:0 0 auto;min-width:96px;text-align:center;display:flex;flex-direction:column;align-items:stretch}
+.stat-card .n{font-size:13px;color:var(--ink-3);border-bottom:1px solid var(--paperline);padding-bottom:1px;white-space:nowrap}
+.stat-card .v{font-size:24px;font-weight:800}
+.stat-card .m{font-size:15px;font-weight:700;color:var(--ink-2)}
+.stat-card .m.penalized,.stat-card .v.penalized{color:var(--danger)}
+.stat-card.rep .n,.stat-card.rep .v,.stat-card.rep .m,.stat-card.rep input{color:var(--rep-color)}
+.stat-card input{width:100%;border:none;border-bottom:1px dashed var(--ink-5);text-align:center;font-size:24px;font-weight:800;background:transparent;color:var(--ink)}
+/* 无 boundStat 的标记：另起一行横排居中，超宽换行 */
+.loose-flags{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:2px}
+.flag{border:1px solid var(--ink-5);background:transparent;color:var(--ink-4);border-radius:3px;padding:1px 5px;font-size:11px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:3px;line-height:1.4;margin-top:2px}
+.flag:hover{border-color:var(--accent)}
+.flag.on{color:var(--ink);border-color:var(--ink-3)}
+/* 标记档位：自己画的圆，填充比例由档位算出（--fill）。
+   不走字体，所以档位切换时尺寸恒定；currentColor 让它跟着 .flag / .flag.on 变色。
+   声明了 symbols 的标记改用字符，由 .flag-sym 退回纯文本。 */
+.flag-mark{flex:none;display:inline-block;width:11px;height:11px;box-sizing:border-box;border:1px solid currentColor;border-radius:50%;background:linear-gradient(90deg,currentColor var(--fill,0%),transparent var(--fill,0%))}
+.flag-sym{width:auto;height:auto;border:none;border-radius:0;background:none;font-size:11px;line-height:1}
+.track{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+.trl{font-size:14px;color:var(--ink-4);margin:0 3px}
+.trl.on{color:var(--ink);font-weight:700}
+.trc{width:14px;height:14px;border:1px solid var(--ink-5);border-radius:2px;background:transparent;padding:0;cursor:pointer}
+.trc.on{background:var(--accent);border-color:var(--accent)}
+/* --metric-w 是每列的下限宽，标签更宽时列会被撑开 */
+.metrics-grid{--metric-w:96px;display:grid;gap:6px}
+.metric-field{text-align:center;border:1px solid var(--line-3);border-radius:4px;padding:4px 6px;min-width:0}
+.metric-field .k{font-size:12px;color:var(--ink-3)}
+.metric-field .v{font-size:22px;font-weight:800}
+/* 宽度必须是确定值：input 不写宽时固有宽约 20 字符，而 width:100% 在固有宽计算中被当作 auto 忽略 */
+.metric-field input{width:calc(var(--metric-w) - 14px);max-width:100%;border:none;border-bottom:1px dashed var(--ink-5);text-align:center;font-size:22px;font-weight:800;background:transparent;color:var(--ink)}
+.metric-field .formula{font-size:10px;color:var(--ink-5);margin-top:1px}
+
+/* ===== number 字段的步进箭头 =====
+   绝对定位叠在输入框右侧，不占横向空间，
+   这样属性格的大数字仍然居中、列宽也不受影响 */
+/* 数值格的输入框有显式宽度，包裹层按内容收窄并居中，箭头才贴着框右沿；
+   属性格与页首的输入框是 width:100%，包裹层必须撑满才能给出参照宽度 */
+/* 箭头尺寸随所在格的字号走：两枚箭头叠起来不能超过输入框的行高，
+   否则下箭头会压到输入框的下划线上。页首字号小，单独调小一档。 */
+.num-wrap{--step-w:17px;--step-h:13px;--step-f:10px;position:relative;display:inline-block;max-width:100%}
+.pb-info .num-wrap{--step-w:15px;--step-h:9px;--step-f:8px}
+.stat-card .num-wrap,.pb-info .num-wrap{display:block}
+.num-step{position:absolute;right:0;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:1px;line-height:0}
+.num-step button{border:none;background:transparent;color:var(--line-3);cursor:pointer;padding:0;width:var(--step-w);height:var(--step-h);font-size:var(--step-f);line-height:1;display:flex;align-items:center;justify-content:center}
+.num-step button:hover{color:var(--accent)}
+/* 给箭头让出位置，避免长数字顶上去。
+   居中的数字两侧要对称留白，否则文字会被推向左边 */
+.num-wrap > input{padding-right:calc(var(--step-w) + 1px)}
+.stat-card .num-wrap > input,.metric-field .num-wrap > input{padding:0 calc(var(--step-w) + 1px)}
+
+/* ===== select 字段：可输入的下拉 =====
+   不用 <datalist>：它的箭头由浏览器绘制、弹层宽度不可控，
+   而且按输入内容过滤选项（那是输入建议，不是下拉） */
+.sel-wrap{position:relative;display:inline-flex;align-items:flex-end;gap:2px;max-width:100%}
+/* 箭头要占掉一点横向空间，所以输入框比普通数值格窄一些，
+   这样整格不会比别的列宽 */
+.metric-field .sel-wrap{width:calc(var(--metric-w) - 10px)}
+.metric-field .sel-wrap > input{width:auto;flex:1;min-width:0}
+.sel-caret{flex:none;border:none;background:transparent;color:var(--ink-4);cursor:pointer;padding:0;width:20px;height:20px;font-size:11px;line-height:1;align-self:center;display:flex;align-items:center;justify-content:center;border-radius:3px}
+.sel-caret:hover{color:var(--accent);background:var(--tag-bg)}
+.sel-menu{position:absolute;top:100%;left:0;min-width:100%;z-index:50;margin-top:2px;background:var(--paper);border:1px solid var(--line-3);border-radius:4px;box-shadow:0 4px 14px var(--shadow-soft);padding:2px;max-height:220px;overflow:auto}
+.sel-menu.hidden{display:none}
+.sel-opt{display:block;width:100%;border:none;background:transparent;color:var(--ink);text-align:left;white-space:nowrap;cursor:pointer;font-size:13px;font-weight:400;padding:4px 8px;border-radius:3px}
+.sel-opt:hover{background:var(--tag-bg)}
+/* 纸面区域要能接住浮层，否则会被后面的边栏盖住 */
+.playbook{position:relative;z-index:0}
+/* 数字框一律去掉浏览器自带的上下箭头 */
+.stat-card input[type=number],.metric-field input[type=number],.pb-info input[type=number],.h3r input[type=number],.coins-input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.stat-card input[type=number]::-webkit-outer-spin-button,.stat-card input[type=number]::-webkit-inner-spin-button,
+.metric-field input[type=number]::-webkit-outer-spin-button,.metric-field input[type=number]::-webkit-inner-spin-button,
+.pb-info input[type=number]::-webkit-outer-spin-button,.pb-info input[type=number]::-webkit-inner-spin-button,
+.h3r input[type=number]::-webkit-outer-spin-button,.h3r input[type=number]::-webkit-inner-spin-button,
+.coins-input[type=number]::-webkit-outer-spin-button,.coins-input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.formula-link{margin:0;padding:0;border:none;background:none;color:inherit;font:inherit;text-decoration:none;cursor:pointer}
+.formula-link:hover{color:var(--accent);text-decoration:underline}
+
+/* ===== 两栏 ===== */
+.pb-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media(max-width:680px){.pb-cols{grid-template-columns:1fr}}
+.pb-sec{margin-bottom:12px}
+/* plain 元素之间统一间隔（首个贴标题，其后每个间隔 6px） */
+.plain-el + .plain-el{margin-top:6px}
+.plain-el > .hint{margin-top:0}
+.pb-sec h3{margin:0 0 6px;font-size:13px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;border-bottom:1px solid var(--ink);padding-bottom:3px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.pb-sec h3 small{font-weight:400;color:var(--ink-4);font-size:11px;text-transform:none;margin-left:4px}
+.pb-sec h3 .h3r{font-weight:400;font-size:11px;color:var(--ink-5);text-transform:none;letter-spacing:0;white-space:nowrap}
+.pb-sec h3 .h3r input{border:1px solid var(--line-5);border-radius:3px;padding:1px 3px;font-size:12px;background:var(--paper);color:var(--ink);width:52px;text-align:center}
+.pb-sec h3 .h3r b{color:var(--ink);font-weight:700}
+
+/* ===== 动作卡 ===== */
+.mv{border:1px solid var(--line-2);border-radius:4px;padding:7px 9px;margin:6px 0;background:var(--paper);position:relative}
+.mv.disabled{opacity:.45}
+/* 动作左侧色条（--bar 由 moveBarStyle 内联样式指定：move > group > area） */
+.mv::before,.rmv::before{content:"";position:absolute;left:-1px;top:-1px;bottom:-1px;width:3px;background:var(--bar,transparent);border-radius:3px 0 0 3px;pointer-events:none}
+.mv .mv-h{display:flex;align-items:flex-start;gap:6px}
+.mv .mv-h .chk{flex:none;margin-top:3px}
+.mv .mv-n{font-weight:700;font-size:13px;flex:1}
+.mv .mv-n input{width:100%;border:none;border-bottom:1px dashed transparent;background:transparent;font-weight:700;font-size:13px;color:var(--ink)}
+.mv .mv-n input:focus{border-bottom-color:var(--accent);outline:none}
+.mv .mv-t{font-size:12px;color:var(--ink-2);margin-top:3px}
+.mv .mv-t textarea{width:100%;border:1px solid var(--line-5);border-radius:3px;background:var(--paper-2);font-size:12px;min-height:34px;padding:5px 7px;resize:none;overflow:hidden;font-family:inherit;color:var(--ink);line-height:1.5}
+.mv .req{font-size:10px;color:var(--warn);font-weight:400;margin-left:6px;white-space:nowrap}
+.mv .mv-t p{margin:3px 0}
+.mv .mv-t ul{margin:3px 0;padding-left:18px}
+.mv .mv-t input.mbox,input.mbox{appearance:none;-webkit-appearance:none;width:13px;height:13px;border:1.5px solid var(--ink-4);border-radius:3px;background:var(--paper);vertical-align:-2px;margin:0 2px;cursor:pointer}
+.mv .mv-t input.mbox:hover,input.mbox:hover{border-color:var(--accent)}
+.mv .mv-t input.mbox:checked,input.mbox:checked{background:var(--ink);border-color:var(--ink)}
+input.mbox:disabled{border-color:var(--ink-5);cursor:not-allowed;opacity:.5}
+input.mbox:disabled:hover{border-color:var(--ink-5)}
+.md p{margin:3px 0}
+.md ul{margin:3px 0;padding-left:18px}
+.md li{margin:1px 0}
+.mv .tag{background:var(--tag-bg);color:var(--tag-ink);border-radius:3px;padding:0 4px;font-size:12px}
+.mv .del{position:absolute;top:4px;right:4px;border:none;background:transparent;color:var(--line-3);cursor:pointer;font-size:13px;line-height:1;padding:2px 4px;border-radius:3px;z-index:2}
+.mv .del:hover{color:var(--danger);background:var(--danger-bg)}
+/* 下边距：分组内按钮后面可能紧跟无类别动作卡（.mv 没有 margin-top），不留则挤在一起 */
+.mv-add{margin-top:2px;margin-bottom:4px}
+.mv-add button{background:var(--paper);color:var(--ink);border:1px dashed var(--ink-5);border-radius:4px;padding:3px 8px;cursor:pointer;font-size:11.5px}
+.mv-add button:hover{border-color:var(--accent);color:var(--accent)}
+
+/* ===== 选项 (勾选框) ===== */
+.opt{display:flex;align-items:flex-start;gap:7px;padding:3px 0;font-size:12.5px}
+.opt.gap{margin-top:3px}
+.opt .chk{flex:none;margin-top:0;vertical-align:middle}
+/* choices 元素的布局容器 */
+.choices-line{display:flex;align-items:center;flex-wrap:wrap;margin-top:0}
+.choices-line-items{display:flex;gap:6px;flex-wrap:wrap}
+.choices-break{display:flex;align-items:flex-start}
+.choices-break .choices-label{white-space:nowrap;margin-right:0;padding-top:3px}
+.chk{appearance:none;-webkit-appearance:none;width:15px;height:15px;border:1.6px solid var(--ink-4);border-radius:3px;cursor:pointer;background:var(--paper);position:relative;flex:none}
+.chk:hover{border-color:var(--accent)}
+.chk:checked{background:var(--ink);border-color:var(--ink)}
+.chk:checked::after{content:"✓";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--on-ink);font-size:11px;font-weight:700}
+.chk:disabled{opacity:.4;cursor:not-allowed}
+.opt .optt{flex:1}
+.opt .optt input.cust{width:100%;border:none;border-bottom:1px dashed var(--ink-5);background:transparent;font-size:12.5px;color:var(--ink)}
+
+.ck-mark{display:inline-block;width:13px;height:13px;border:1.5px solid var(--ink-3);border-radius:3px;margin-right:6px;position:relative;background:var(--paper);flex:none;margin-top:3px}
+.ck-mark.on{background:var(--ink);border-color:var(--ink)}
+.ck-mark.on::after{content:"✓";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--on-ink);font-size:9px;font-weight:700}
+
+/* ===== 空白/文本 ===== */
+.fillbox{width:100%;min-height:34px;border:1px solid var(--line-5);border-radius:3px;padding:5px 7px;font-size:12px;background:var(--paper);color:var(--ink);resize:none;overflow:hidden;font-family:inherit;line-height:1.5}
+.gear-group{margin-top:6px}
+.gear-prompt{font-size:12px;color:var(--ink-4)}
+.gear-prompt .tag{background:var(--paper-2);color:var(--ink-4);border:1px solid var(--ink-5);border-radius:3px;padding:0 3px;font-size:12px}
+.gear-add{border:1px solid var(--accent);background:transparent;color:var(--tag-ink);border-radius:4px;width:18px;height:18px;padding:0;font-size:12px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.gear-add:hover{background:var(--accent);color:var(--accent-ink)}
+.coins-input{border:1px solid var(--line-5);border-radius:3px;padding:3px 6px;background:var(--paper);color:var(--ink);font-size:13px}
+
+/* 内联填空位 [[key]] / [[key:内容]] */
+.blank-wrap{display:inline-block;position:relative}
+.blank{min-width:5em;max-width:10em;border:none;border-bottom:1px dashed var(--ink-5);background:transparent;font:inherit;color:var(--ink);padding:0;vertical-align:baseline}
+.blank-sizer{position:absolute;visibility:hidden;white-space:pre;font:inherit;top:0;left:0;pointer-events:none}
+
+.mv.spell-off{opacity:.5}
+/* 通用行内删除按钮（✕） */
+.x{flex:none;border:none;background:transparent;color:var(--line-3);cursor:pointer;font-size:13px;padding:2px 4px;border-radius:3px;line-height:1}
+.x:hover{color:var(--danger);background:var(--danger-bg)}
+.origin-line{padding:2px 0 3px;border-bottom:1px dotted var(--line-4);font-size:12.5px}
+.origin-row{display:flex;align-items:center;gap:2px}
+.origin-row b{font-weight:700;white-space:nowrap}
+.origin-row input:not([type="checkbox"]){flex:1;min-width:0;border:none;border-bottom:1px dashed var(--ink-5);background:transparent;font-size:12.5px;color:var(--ink)}
+.origin-hint{font-size:11px;color:var(--ink-5);margin-top:2px}
+.counters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
+.counters .origin-row input{flex:1;min-width:0}
+.counters .origin-row .coins-input{flex:none;width:52px;border:none;border-bottom:1px dashed var(--ink-5);background:transparent;text-align:center;padding:0}
+/* 固定计数器：名字宽度由文本决定，后面留一点间隙再接输入框 */
+.counters .origin-row.fixed{gap:0}
+/* 输入框只有下边框，居中时文字偏高 1px，这里把名字下移同样的量抵掉 */
+.counters .origin-row .cnt-name{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:5px;font-size:12.5px;position:relative;top:1px}
+.counters-add{margin-bottom:8px}
+.empty{color:var(--ink-5);text-align:center;padding:70px 20px;font-size:14px}
+.hint{font-size:12px;color:var(--ink-4);margin-top:4px}
+.addrow{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
+.addrow button{background:var(--paper);color:var(--ink);border:1px dashed var(--ink-5);border-radius:4px;padding:4px 10px;cursor:pointer;font-size:12px}
+.addrow button:hover{border-color:var(--accent);color:var(--accent)}
+.adv-tier{font-size:12.5px;color:var(--warn);font-weight:700;margin:8px 0 4px}
+.adv-tier.locked{opacity:.45}
+.adv-tier-note{font-size:11px;color:var(--ink-5);font-weight:400;margin:-2px 0 4px}
+/* 带勾选框的分组标题：勾选框 + 可编辑名 + 删除按钮排成一行 */
+.adv-tier.sel{display:flex;align-items:center;gap:6px}
+.adv-tier.sel input[type=text]{flex:1;min-width:0;border:none;border-bottom:1px dashed transparent;background:transparent;font:inherit;color:inherit}
+.adv-tier.sel input[type=text]:focus{border-bottom-color:var(--accent);outline:none}
+.faint{color:var(--ink-5)}
+
+/* plain 元素的 view 模式样式 */
+.grey{opacity:.5}
+
+/* ===== 打印 ===== */
+@media print{
+  body{background:var(--paper)}
+  .toolbar{display:none !important}
+  .ref{display:none !important}
+  .main-cols{grid-template-columns:1fr}
+  .wrap{max-width:none;padding:0;margin:0}
+  .playbook{border:none;border-radius:0;padding:0;min-height:0;box-shadow:none}
+  @page{size:A4;margin:11mm}
+  .pb-sec,.mv{page-break-inside:avoid}
+}
+
+.hidden{display:none}
+
+/* ===== 拖放导入 ===== */
+.rules-drop{margin-top:8px;border:1px dashed var(--line);border-radius:6px;padding:6px 10px;text-align:center;font-size:13px;color:var(--muted)}
+.rules-drop.drag-over{border-color:var(--accent);color:var(--accent);background:var(--panel3)}
+.drop-overlay{position:fixed;z-index:500;background:var(--scrim)}
+.drop-overlay.hidden{display:none}
+.drop-overlay-box{width:100%;height:100%;display:flex;align-items:center;justify-content:center;border:2px dashed var(--accent);border-radius:10px;font-size:16px;font-weight:600;color:var(--text);text-align:center;box-sizing:border-box}

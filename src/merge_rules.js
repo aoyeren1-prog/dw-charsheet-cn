@@ -14,18 +14,18 @@ function entryField(e){
 }
 function deepMerge(base, patch){
   // undefined 表示「无改动」，保留 base；null 才是显式删除
-  if(patch === undefined) return base;
+  if(patch === undefined) return cloneDeep(base);
   if(Array.isArray(patch)) return mergeArray(Array.isArray(base) ? base : [], patch);
   if(!isObj(patch)) return patch;
-  const out = isObj(base) ? {...base} : {};
+  const out = isObj(base) ? cloneDeep(base) : {};
   for(const k of Object.keys(patch)){
     const pv = patch[k];
     if(pv === null){ delete out[k]; continue; }
     const bv = out[k];
-    if(k === "areaLayout" && isObj(pv)){ out[k] = pv; }  // 显式覆盖：上层定义就完全覆盖下层
+    if(k === "areaLayout" && isObj(pv)){ out[k] = cloneDeep(pv); }  // 显式覆盖：上层定义就完全覆盖下层
     else if(Array.isArray(pv)){ out[k] = mergeArray(Array.isArray(bv) ? bv : [], pv); }
     else if(isObj(pv) && isObj(bv)){ out[k] = deepMerge(bv, pv); }
-    else { out[k] = pv; }
+    else { out[k] = cloneDeep(pv); }
   }
   return out;
 }
@@ -37,7 +37,7 @@ function keyedArray(patchArr){
 function mergeArray(baseArr, patchArr){
   // 整体覆盖：深拷贝，避免合并结果与规则 JSON 共享引用
   if(!keyedArray(patchArr)) return patchArr.map(cloneDeep);
-  const out = baseArr.map(x => isObj(x) ? {...x} : x);
+  const out = baseArr.map(cloneDeep);
   for(const pe of patchArr){
     const field = entryField(pe);
     const val = pe[field];
@@ -47,7 +47,7 @@ function mergeArray(baseArr, patchArr){
       continue;
     }
     if(idx !== -1) out[idx] = deepMerge(out[idx], pe);
-    else out.push({...pe});
+    else out.push(cloneDeep(pe));
   }
   return out;
 }

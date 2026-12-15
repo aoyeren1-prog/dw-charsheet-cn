@@ -93,7 +93,7 @@
                 "title": "进阶动作", 
                 "type": "moveList", 
                 "buttons": [ {"label": "动作", "position": "global", "action": "addMove", "targetGroup": "custom"} ], 
-                "features": {"selectMoves": true}
+                "selectMoves": true
             }, 
             "struggle": {
                 "title": "心结", 

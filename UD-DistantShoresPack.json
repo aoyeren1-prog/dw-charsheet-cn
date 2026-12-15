@@ -800,7 +800,7 @@
         {
             "id": "villager", 
             "name": "村民", 
-            "intro": "这是一张「入门」职业卡，玩家从村民起步，最终通过「冒险生涯」动作转成其他职业。\n\n你的属性初始为「未定义」，使用 -2 作为占位符。",
+            "intro": "这是一张「入门」职业卡，玩家从村民起步，最终通过「冒险生涯」动作转成其他职业。",
             "areas": {
                 "gear": {
                     "rightStats": [ {"key": "load", "formula": "5"}], 
@@ -859,14 +859,14 @@
                     "fields": [ {"id": "hpMax", "default": 6}, {"id": "damage", "default": "d6"} ]
                 },
                 "stats": {
-                    "prompt": "未定义的属性使用 -2 占位。第一次使用某个属性时，为该属性选择调整值：-1、+0、+1 或 +2。你可以有一个 -1、两个 +0、两个 +1 和一个 +2 的属性。",
+                    "prompt": "第一次使用某个属性时，为该属性选择数值：-1、+0、+1 或 +2。你可以有一个 -1、两个 +0、两个 +1 和一个 +2 的属性。",
                     "items": [
-                        { "id": "STR", "min":-2, "default": -2 }, 
-                        { "id": "DEX", "min":-2, "default": -2 }, 
-                        { "id": "CON", "min":-2, "default": -2 }, 
-                        { "id": "INT", "min":-2, "default": -2 }, 
-                        { "id": "WIS", "min":-2, "default": -2 }, 
-                        { "id": "CHA", "min":-2, "default": -2 }
+                        { "id": "STR", "default": null }, 
+                        { "id": "DEX", "default": null }, 
+                        { "id": "CON", "default": null }, 
+                        { "id": "INT", "default": null }, 
+                        { "id": "WIS", "default": null }, 
+                        { "id": "CHA", "default": null }
                     ]
                 }
             }

@@ -405,90 +405,6 @@ input.mbox:disabled:hover{border-color:var(--ink-5)}
 <div id="dropOverlay" class="drop-overlay hidden"><div class="drop-overlay-box">拖放角色 JSON 到此导入为新角色（可多个）</div></div>
 
 <script>
-let DW_DATA = null, META = {}, HEADER = {charInfo:[], stats:{}, metrics:{}}, REF_SECTIONS = [], AREAS = {};
-
-/* ============ DOM 根 ============
-   所有「找元素」与「UI 事件委托」都从这里出发，不再直接用 document。
-   单页运行时 APP_ROOT 就是 document.body；
-   将来如果考虑嵌入 Foundry VTT 等工具，理论上只需把 APP_ROOT 指向
-   应用自身的根元素，其余代码一律不变。
-   document.createElement（创建游离节点）、window.print（打印）、
-   window 级拖放覆盖层、window.innerWidth/Height、localStorage 等
-   与「根作用域」无关的能力仍留在 document / window 上。 */
-const APP_ROOT = document.body;
-// 按 id 查（等价于 getElementById，但从根出发，嵌入后可随根移动）
-function $id(id){ return APP_ROOT.querySelector("#" + id); }
-// 单元素查询
-function $q(sel){ return APP_ROOT.querySelector(sel); }
-// 多元素查询
-function $qa(sel){ return APP_ROOT.querySelectorAll(sel); }
-
-function applyData(data){
-  DW_DATA = data || {};
-  META = DW_DATA.meta || {};
-  // 页首三个区块全由 meta.header 声明，代码不预设任何属性名、状态名或字段名
-  HEADER = resolveHeader(META.header);
-  HEADER_CACHE = {};
-  AREAS = META.areas || {};
-  // 边栏内容全由 refSections 声明；没声明就没有页签
-  REF_SECTIONS = META.refSections || [];
-  if(!REF_SECTIONS.some(s => s.id === refTab)) refTab = REF_SECTIONS[0] ? REF_SECTIONS[0].id : null;
-  buildTagMap();
-}
-
-// 获取角色类型的显示名称（默认"职业"）
-function getClassLabel(){ return META.classLabel || "职业"; }
-
-// header 的三个区块都允许整块缺省：缺 charInfo 就没有页首字段，
-// 缺 stats.items 就没有属性格，缺 metrics.fields 就没有数值格。
-function resolveHeader(h){
-  const src = isObj(h) ? h : {};
-  const stats = isObj(src.stats) ? src.stats : {};
-  const metrics = isObj(src.metrics) ? src.metrics : {};
-  return {
-    charInfo: Array.isArray(src.charInfo) ? src.charInfo : [],
-    stats: {
-      prompt: stats.prompt || "",
-      modTable: isObj(stats.modTable) ? stats.modTable : null,
-      items: Array.isArray(stats.items) ? stats.items : [],
-      flags: Array.isArray(stats.flags) ? stats.flags : [],
-      resetOnClassChange: stats.resetOnClassChange
-    },
-    metrics: {
-      columns: metrics.columns || 2,
-      fields: Array.isArray(metrics.fields) ? metrics.fields : [],
-      resetOnClassChange: metrics.resetOnClassChange
-    }
-  };
-}
-
-// 职业可以覆盖 header 的任何部分，合并规则与 areas 一致。
-// 渲染时每个属性、每个分组都会问一次，所以按职业缓存合并结果。
-let HEADER_CACHE = {};
-function headerFor(cls){
-  if(!cls || !isObj(cls.header)) return HEADER;
-  const k = cls.id || "";
-  if(!HEADER_CACHE[k]) HEADER_CACHE[k] = resolveHeader(deepMerge(META.header || {}, cls.header));
-  return HEADER_CACHE[k];
-}
-
-// areaLayout 显式声明哪些区域渲染及其顺序和栏位。
-// 未定义 areaLayout 时，渲染所有区域（meta + 职业独有，按声明顺序放到左栏）。
-// 定义了 areaLayout 后，未列入的区域不渲染（可用于房规隐藏某个区域）。
-// 职业级 areaLayout 整体覆盖 meta 的；cls 用于把职业独有的区域也纳入「存在」判定。
-function resolveAreaLayout(layout, cls){
-  const hasArea = k => !!AREAS[k] || !!(cls && cls.areas && cls.areas[k]);
-  const pick = side => (layout[side] || []).filter(hasArea);
-  if(!layout){
-    const keys = Object.keys(AREAS);
-    if(cls && cls.areas) Object.keys(cls.areas).forEach(k => { if(!keys.includes(k)) keys.push(k); });
-    return { left: keys, right: [] };
-  }
-  const left = pick("left");
-  const right = pick("right").filter(k => !left.includes(k));
-  return { left, right };
-}
-
 // ============ 规则合并（分层） ============
 // 单一事实来源：本文件是 deepMerge 的唯一实现。
 //   · build.py 会把本文件内联进 app_template.html 的 <script>（运行时合并规则栈）
@@ -505,18 +421,18 @@ function entryField(e){
 }
 function deepMerge(base, patch){
   // undefined 表示「无改动」，保留 base；null 才是显式删除
-  if(patch === undefined) return base;
+  if(patch === undefined) return cloneDeep(base);
   if(Array.isArray(patch)) return mergeArray(Array.isArray(base) ? base : [], patch);
   if(!isObj(patch)) return patch;
-  const out = isObj(base) ? {...base} : {};
+  const out = isObj(base) ? cloneDeep(base) : {};
   for(const k of Object.keys(patch)){
     const pv = patch[k];
     if(pv === null){ delete out[k]; continue; }
     const bv = out[k];
-    if(k === "areaLayout" && isObj(pv)){ out[k] = pv; }  // 显式覆盖：上层定义就完全覆盖下层
+    if(k === "areaLayout" && isObj(pv)){ out[k] = cloneDeep(pv); }  // 显式覆盖：上层定义就完全覆盖下层
     else if(Array.isArray(pv)){ out[k] = mergeArray(Array.isArray(bv) ? bv : [], pv); }
     else if(isObj(pv) && isObj(bv)){ out[k] = deepMerge(bv, pv); }
-    else { out[k] = pv; }
+    else { out[k] = cloneDeep(pv); }
   }
   return out;
 }
@@ -528,7 +444,7 @@ function keyedArray(patchArr){
 function mergeArray(baseArr, patchArr){
   // 整体覆盖：深拷贝，避免合并结果与规则 JSON 共享引用
   if(!keyedArray(patchArr)) return patchArr.map(cloneDeep);
-  const out = baseArr.map(x => isObj(x) ? {...x} : x);
+  const out = baseArr.map(cloneDeep);
   for(const pe of patchArr){
     const field = entryField(pe);
     const val = pe[field];
@@ -538,7 +454,7 @@ function mergeArray(baseArr, patchArr){
       continue;
     }
     if(idx !== -1) out[idx] = deepMerge(out[idx], pe);
-    else out.push({...pe});
+    else out.push(cloneDeep(pe));
   }
   return out;
 }
@@ -593,130 +509,122 @@ if (typeof module !== "undefined" && typeof require !== "undefined" && module.ex
     }
   }
 }
+// ===== state.js =====
+/* ============ DOM 根 ============ */
+/* 所有「找元素」与「UI 事件委托」都从这里出发，不再直接用 document。
+   单页运行时 APP_ROOT 就是 document.body；
+   将来如果考虑嵌入 Foundry VTT 等工具，理论上只需把 APP_ROOT 指向
+   应用自身的根元素，其余代码一律不变。 */
+const APP_ROOT = document.body;
+function $id(id){ return APP_ROOT.querySelector("#" + id); }
+function $q(sel){ return APP_ROOT.querySelector(sel); }
+function $qa(sel){ return APP_ROOT.querySelectorAll(sel); }
 
+/* ============ 全局状态容器 ============ */
+const RULES = {
+  data: null,
+  meta: {},
+  header: {charInfo:[], stats:{}, metrics:{}},
+  headerCache: {},
+  areaCache: {},
+  refSections: [],
+  areas: {},
+  tagColorMap: {},
+  searchIndex: null,
+};
 
-/* ============ 状态 ============ */
-let mode = "edit";
-let refTab = null;   // 实际值由 refSections 的第一个页签决定
-let introCollapsed = true;   // playbook 名下的 intro 是否折叠（默认折叠）
-let searchKw = "";
-let lastSearchItems = [];
-let boxReg = {};
-let ruleStack = [];
-let roster = [];          // 名册：[{id, name, char}]
-let activeId = null;      // 当前角色记录 id
-let customData = {classes:[]};   // 全局：仅自定义职业定义（动作/分组已随角色存）
-let char = null;          // 当前角色视图 = roster[activeId].char（引用）
-let TAG_COLOR_MAP = {};
+const STATE = {
+  mode: "edit",
+  refTab: null,          // 实际值由 refSections 的第一个页签决定
+  introCollapsed: true,  // playbook 名下的 intro 是否折叠（默认折叠）
+  searchKw: "",
+  lastSearchItems: [],
+  boxReg: {},
+  ruleStack: [],
+  roster: [],            // 名册：[{id, name, char}]
+  activeId: null,        // 当前角色记录 id
+  customData: {classes:[]}, // 全局：仅自定义职业定义（动作/分组已随角色存）
+  storageWarned: false,
+};
 
-function uid(){ return "c"+Math.random().toString(36).slice(2,9); }
+function uid(){ return "c" + Math.random().toString(36).slice(2, 9); }
 
-/* ============ 角色数据 ============ */
-// 三个容器，键名全部来自 header 声明：
-//   fields —— charInfo 与 metrics 的字段值
-//   stats  —— 属性值，按 stats.items[].id 存
-//   states —— 标记档位，按 stats.flags[].id 存，0 即初始档
-function defaultChar(){
-  const c = {classId:"", fields:{}, stats:{}, states:{},
-    areaData:{}, moveListSelections:{}, moveListGroupNames:{}, moveListNames:{}, moveListTexts:{},
-    moveListMoves:{}, moveListGroups:{}};
-  return c;
+function activeRecord(){
+  return STATE.roster.find(r => r.id === STATE.activeId) || null;
 }
-// 按 header 声明补齐字段初值。已有值不动，所以换职业时只补新出现的字段。
-// 只补 charInfo 与 stats；metrics 是逐职业数值，由 onClassChange 清空并按公式/default 重种。
-function seedChar(c, header){
-  header.charInfo.forEach(f => {
-    if(c.fields[f.id] === undefined) c.fields[f.id] = fieldSeed(f);
-  });
-  header.stats.items.forEach(s => {
-    if(c.stats[s.id] === undefined) c.stats[s.id] = s.default || 0;
-  });
-}
-function fieldSeed(f){
-  if(f.default !== undefined) return f.default;
-  return (f.type === "number" || f.type === "track") ? 0 : "";
-}
-// 字段是否在换职业时重置：字段自身 > 所属子块 > 默认 true（清空）
-function fieldResets(field, subBlockFlag){
-  if(field && field.resetOnClassChange !== undefined) return !!field.resetOnClassChange;
-  if(subBlockFlag !== undefined) return !!subBlockFlag;
-  return true;
+function activeChar(){
+  const rec = activeRecord();
+  return rec ? rec.char : null;
 }
 
-/* ============ 属性与状态 ============ */
-// 属性定义按 id 或 label 查：公式和 boundStat 都允许写任意一种
-function statItem(statKey, header){
-  const h = header || headerFor(getClass(char.classId));
-  return h.stats.items.find(s => s.id === statKey || s.label === statKey) || null;
-}
-function statValue(statKey, header){
-  const item = statItem(statKey, header);
-  if(!item) return null;
-  const v = char.stats[item.id];
-  return v === undefined || v === "" ? (item.default || 0) : (parseInt(v, 10) || 0);
-}
-// 数值 → 调整值。只有 score 类属性查表，modifier 类属性自身即调整值。
-function rawMod(item, value, header){
-  if(item.type !== "score") return value || 0;
-  const h = header || headerFor(getClass(char.classId));
-  const table = h.stats.modTable;
-  if(!table) return 0;
-  for(const r of Object.keys(table)){
-    const parts = String(r).split("-");
-    const lo = parseInt(parts[0], 10) || 0;
-    const hi = parts.length > 1 ? (parseInt(parts[1], 10) || 0) : Infinity;
-    if(value >= lo && value <= hi) return table[r];
+/* ============ 规则应用与配置解析 ============ */
+function applyData(data){
+  RULES.data = data || {};
+  RULES.meta = RULES.data.meta || {};
+  RULES.header = resolveHeader(RULES.meta.header);
+  RULES.headerCache = {};
+  RULES.areaCache = {};
+  RULES.areas = RULES.meta.areas || {};
+  RULES.refSections = RULES.meta.refSections || [];
+  if(!RULES.refSections.some(s => s.id === STATE.refTab)){
+    STATE.refTab = RULES.refSections[0] ? RULES.refSections[0].id : null;
   }
-  return 0;
+  buildTagMap();
+  buildSearchIndex();
 }
-// 计入状态效果后的调整值
-function effModOf(item, header){
-  const h = header || headerFor(getClass(char.classId));
-  const value = statValue(item.id, h);
-  return rawMod(item, value, h) - statePenalty(item, h);
-}
-// 绑定到该属性、且已离开初始档的标记，每个按 effect 扣减
-function statePenalty(item, header){
-  const h = header || headerFor(getClass(char.classId));
-  let penalty = 0;
-  boundFlags(item, h).forEach(c => {
-    if(c.effect !== "modPenalty") return;
-    if((char.states[c.id] || 0) > 0) penalty += 1;
-  });
-  return penalty;
-}
-// boundStat 同样按 id 或 label 匹配
-function boundFlags(item, header){
-  const h = header || headerFor(getClass(char.classId));
-  return h.stats.flags.filter(c =>
-    c.boundStat !== undefined && (c.boundStat === item.id || c.boundStat === item.label));
-}
-// colorRep：取第一个已激活（离开初始档）的 colorRep 标记的颜色，没有则返回 null
-function repColorFor(item, header){
-  const h = header || headerFor(getClass(char.classId));
-  for(const c of boundFlags(item, h)){
-    if(c.effect === "colorRep" && (char.states[c.id] || 0) > 0) return c.color || null;
-  }
-  return null;
-}
-function fmtMod(m){return (m>0?"+":"")+m;}
-// 就地刷新调整值文本，省掉一次整表重渲染（输入框正在被编辑，不能重建）
-function refreshMods(){
-  const header = headerFor(getClass(char.classId));
-  header.stats.items.forEach(item => {
-    const el = $q(`[data-mod="${cssEsc(item.id)}"]`);
-    if(el){
-      el.textContent = fmtMod(effModOf(item, header));
-      el.classList.toggle("penalized", statePenalty(item, header) > 0);
+
+function getClassLabel(){ return RULES.meta.classLabel || "职业"; }
+
+function resolveHeader(h){
+  const src = isObj(h) ? h : {};
+  const stats = isObj(src.stats) ? src.stats : {};
+  const metrics = isObj(src.metrics) ? src.metrics : {};
+  return {
+    charInfo: Array.isArray(src.charInfo) ? src.charInfo : [],
+    stats: {
+      prompt: stats.prompt || "",
+      modTable: isObj(stats.modTable) ? stats.modTable : null,
+      items: Array.isArray(stats.items) ? stats.items : [],
+      flags: Array.isArray(stats.flags) ? stats.flags : [],
+      resetOnClassChange: stats.resetOnClassChange
+    },
+    metrics: {
+      columns: metrics.columns || 2,
+      fields: Array.isArray(src.metrics && src.metrics.fields) ? src.metrics.fields : [],
+      resetOnClassChange: metrics.resetOnClassChange
     }
-  });
+  };
 }
-// id 由规则作者自定，可能含引号或中文，放进选择器前要转义
+
+function headerFor(cls){
+  if(!cls || !isObj(cls.header)) return RULES.header;
+  const k = cls.id || "";
+  if(!RULES.headerCache[k]) RULES.headerCache[k] = resolveHeader(deepMerge(RULES.meta.header || {}, cls.header));
+  return RULES.headerCache[k];
+}
+
+function resolveAreaLayout(layout, cls){
+  const hasArea = k => !!RULES.areas[k] || !!(cls && cls.areas && cls.areas[k]);
+  const pick = side => (layout[side] || []).filter(hasArea);
+  if(!layout){
+    const keys = Object.keys(RULES.areas);
+    if(cls && cls.areas) Object.keys(cls.areas).forEach(k => { if(!keys.includes(k)) keys.push(k); });
+    return { left: keys, right: [] };
+  }
+  const left = pick("left");
+  const right = pick("right").filter(k => !left.includes(k));
+  return { left, right };
+}
+
+function mergedClasses(){ return (RULES.data.classes || []).concat(STATE.customData.classes || []); }
+function getClass(id){ return mergedClasses().find(c => c.id === id); }
+function reqList(mv){ return mv.requires ? (Array.isArray(mv.requires) ? mv.requires : [mv.requires]) : []; }
+function repList(mv){ return mv.replaces ? (Array.isArray(mv.replaces) ? mv.replaces : [mv.replaces]) : []; }
+
 function cssEsc(s){
   if(window.CSS && CSS.escape) return CSS.escape(String(s));
   return String(s).replace(/["\\]/g, "\\$&");
 }
-// 状态档数，至少两档（清空 / 已标记）
 function stateCount(c){ return Math.max(2, parseInt(c.states, 10) || 2); }
 function boundsAttr(f){
   let out = "";
@@ -724,189 +632,57 @@ function boundsAttr(f){
   if(f.max !== undefined) out += ` max="${esc(f.max)}"`;
   return out;
 }
-// 数值输入框的上下限。规则没声明就给一个足够宽的区间兜底，
-// 只为挡住会把输入框撑爆的超长数字，不是业务约束。
 function numBounds(f){
   if(f.min !== undefined || f.max !== undefined) return boundsAttr(f);
   return ' min="-9999" max="99999"';
 }
-// tags 页签的数据按它自己的 id 取：id 为 tags 的页签读顶层 tags。
-// 可以有多个 tags 页签，各读各的数据块。按页签声明顺序返回。
-function tagSectionData(){
-  return REF_SECTIONS.filter(s => s.type === "tags").map(s => refSectionData(s.id));
-}
-// 颜色定义来自全部 tags 页签，与页签是否渲染无关。
-// 按「页签 → 分类 → 标签」的声明顺序写入，所以同名标签以后出现的页签为准。
-function buildTagMap() {
-  TAG_COLOR_MAP = {};
-  for (const tagsData of tagSectionData()) {
-    // 顶层 tags
-    (tagsData.tags || []).forEach(tag => {
-      if (tag.name && tag.color) {
-        TAG_COLOR_MAP[tag.name] = {
-          color: tag.color,
-          textColor: tag.textColor || null
-        };
-      }
-    });
-    // groups 内的 tags
-    (tagsData.groups || []).forEach(g => {
-      (g.tags || []).forEach(tag => {
-        if (tag.name && tag.color) {
-          TAG_COLOR_MAP[tag.name] = {
-            color: tag.color,
-            textColor: tag.textColor || null
-          };
-        }
-      });
-    });
-  }
-}
-function getTagColor(tagName) {
-  return TAG_COLOR_MAP[tagName] || null;
-}
-function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
-function stripTags(html){ const d=document.createElement("div"); d.innerHTML=html||""; return d.textContent||""; }
-function inlineMarkdown(t){
-  return esc(t).replace(/\{([^{}]+)\}/g, (match, tagName) => {
-    const tagStyle = getTagColor(tagName);
-    let style = '';
-    if (tagStyle) {
-      const bg = tagStyle.color;
-      const fg = tagStyle.textColor;
-      style = fg ? ` style="background:${bg};color:${fg};"` : ` style="background:${bg};"`;
-    }
-    return `<span class="tag"${style}>${tagName}</span>`;
-  }).replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>").replace(/\*([^*]+)\*/g,"<em>$1</em>");
-}
-function markdownToHtml(md){
-  const lines=String(md||"").split("\n");
-  const out=[]; let list=[]; let para=[];
-  const flushList=()=>{ if(list.length){ out.push("<ul>"+list.map(x=>"<li>"+x+"</li>").join("")+"</ul>"); list=[]; } };
-  const flushPara=()=>{ if(para.length){ out.push("<p>"+para.map(inlineMarkdown).join("<br>")+"</p>"); para=[]; } };
-  for(const line of lines){
-    const m=line.match(/^\s*[-*]\s+(.*)$/);
-    if(m){ flushPara(); list.push(inlineMarkdown(m[1])); continue; }
-    if(line.trim()===""){ flushList(); flushPara(); continue; }
-    flushList(); para.push(line.trim());
-  }
-  flushList(); flushPara();
-  return out.join("");
-}
-function applyBoxes(html, key){
-  let idx = 0;
-  return String(html||"").replace(/\[([ xX])\]/g, (m, c)=>{
-    const box = `<input type="checkbox" class="mbox" data-movebox="${esc(key)}" data-box="${idx}"${c !== " " ? " checked" : ""}>`;
-    idx++;
-    return box;
-  });
-}
-// 渲染单个填空位 [[key]] / [[key:内容]]，绑定 char.areaData[areaKey][key]。
-// 编辑模式：原生 input，内容作 placeholder（纯文本）；查看模式：已存值走 inlineMarkdown 渲染。
-function renderBlank(key, content, areaKey, editable){
-  const val = plainGet(areaKey, key, "");
-  if(!editable) return val ? inlineMarkdown(val) : (content ? esc(content) : "＿");
-  return `<span class="blank-wrap"><input class="blank" data-plain="blank:${areaKey}:${key}" value="${esc(val)}" placeholder="${esc(content||"")}"><span class="blank-sizer" aria-hidden="true"></span></span>`;
-}
-// 先把 [[...]] 换成占位符，markdown 处理完再用 restore 还原，避免内容里的标记被外层 markdown 吃掉。
-function protectBlanks(text){
-  const blanks = [];
-  const t = String(text||"").replace(/\[\[([^:\]]+)(?::([^\]]*))?\]\]/g, (m, key, content) => {
-    blanks.push({key, content});
-    return `\uE000${blanks.length - 1}\uE001`;
-  });
+
+/* ============ 角色数据 ============ */
+function defaultChar(){
   return {
-    text: t,
-    restore(html, areaKey, editable){
-      return String(html).replace(/\uE000(\d+)\uE001/g, (m, i) => {
-        const b = blanks[+i];
-        return b ? renderBlank(b.key, b.content, areaKey, editable) : "";
-      });
-    }
+    classId:"", fields:{}, stats:{}, states:{},
+    areaData:{}, moveListSelections:{}, moveListGroupNames:{}, moveListNames:{}, moveListTexts:{},
+    moveListMoves:{}, moveListGroups:{}
   };
 }
-// 内联渲染（choices 选项 / track 标签）：保护 [[...]] 后其余文本走 inlineMarkdown，再还原填空位。
-function renderInline(text, areaKey, editable){
-  const pb = protectBlanks(text);
-  return pb.restore(inlineMarkdown(pb.text), areaKey, editable);
-}
-function toggleTextBox(md, index){
-  let i = 0;
-  return String(md||"").replace(/\[([ xX])\]/g, (m, c)=>{
-    if(i === index){ i++; return c === " " ? "[x]" : "[ ]"; }
-    i++;
-    return m;
+function seedChar(c, header){
+  header.charInfo.forEach(f => {
+    if(c.fields[f.id] === undefined){
+      const seed = fieldSeed(f);
+      if(seed !== undefined) c.fields[f.id] = seed;
+    }
+  });
+  header.stats.items.forEach(s => {
+    if(c.stats[s.id] === undefined && s.default !== undefined){
+      c.stats[s.id] = s.default;
+    }
   });
 }
-function renderFieldMarkdown(md, key, get, set){
-  boxReg[key] = {get, set};
-  return applyBoxes(markdownToHtml(md), key);
+function fieldSeed(f){
+  if(f.default !== undefined) return f.default;
+  if(f.type === "track") return 0;
+  if(f.type === "number") return undefined;
+  return "";
 }
-
-function mergedClasses(){ return (DW_DATA.classes||[]).concat(customData.classes||[]); }
-function getClass(id){ return mergedClasses().find(c=>c.id===id); }
-function reqList(mv){ return mv.requires ? (Array.isArray(mv.requires) ? mv.requires : [mv.requires]) : []; }
-function repList(mv){ return mv.replaces ? (Array.isArray(mv.replaces) ? mv.replaces : [mv.replaces]) : []; }
-
-// 公式项的查找顺序：数字 → 属性 → header 字段 → 区域 rightStat。
-// 每一层都同时接受 id 与 label，规则想用哪种写法都行。
-function evalFormula(formula, ctx){
-  const terms = String(formula||"").split("+").map(t=>t.trim()).filter(t=>t!=="");
-  if(!terms.length) return null;
-  const header = headerFor(getClass(char.classId));
-  let sum = 0;
-  for(const t of terms){
-    if(/^-?\d+$/.test(t)){ sum += parseInt(t,10); continue; }
-    const sv = statValue(t, header);
-    if(sv !== null){ sum += sv; continue; }
-    const fv = fieldValueByKey(t, header);
-    if(fv !== null){ sum += fv; continue; }
-    const rv = statValueByLabel(t);
-    if(rv !== null){ sum += rv; continue; }
-    return null;
-  }
-  return sum;
-}
-// 在 charInfo / metrics 里按 id 或 label 找字段的当前数值；空值回退到声明的 default
-function fieldValueByKey(key, header){
-  const h = header || headerFor(getClass(char.classId));
-  const def = h.charInfo.concat(h.metrics.fields)
-    .find(f => f.id === key || f.label === key);
-  if(!def) return null;
-  const cur = char.fields[def.id];
-  if(cur !== undefined && cur !== "") return parseInt(cur, 10) || 0;
-  return def.default !== undefined ? (parseInt(def.default, 10) || 0) : 0;
-}
-// 按 label 在所有区域的 rightStats 里反查当前值
-function statValueByLabel(label){
-  const cls = getClass(char.classId);
-  for(const areaKey of Object.keys(AREAS)){
-    const stats = getAreaHeader(areaKey, cls).rightStats || [];
-    const def = stats.find(s => s.label === label);
-    if(!def) continue;
-    const cur = char.fields[def.key];
-    return cur !== undefined && cur !== "" ? (parseInt(cur, 10) || 0) : 0;
-  }
-  return null;
-}
-// 公式按钮：target 可能是 header 的 metrics 字段，也可能是区域里的 rightStat
-function applyFormula(target){
-  const cls = getClass(char.classId);
-  if(!cls) return;
-  const field = headerFor(cls).metrics.fields.find(f => f.id === target);
-  const formula = field ? field.formula : (statDefByKey(target, cls) || {}).formula;
-  if(!formula) return;
-  const v = evalFormula(formula);
-  if(v != null) char.fields[target] = v;
-  renderPlaybook(); save();
+function fieldResets(field, subBlockFlag){
+  if(field && field.resetOnClassChange !== undefined) return !!field.resetOnClassChange;
+  if(subBlockFlag !== undefined) return !!subBlockFlag;
+  return true;
 }
 
 /* ============ 持久化 ============ */
-function lsGet(k){ try{return localStorage.getItem(k);}catch(e){return null;} }
-function lsSet(k,v){ try{localStorage.setItem(k,v);}catch(e){} }
-// 序列化前清理空结构（空数组/空对象），减小存档体积。
-// 这些空结构在运行时会被惰性重新初始化，load 后 normalizeChar/normalizeCustomData 也会补默认值，故清理无兼容风险。
-// 注意：char 的 fields/stats/states 是必需容器，即使为空也保留，方便加载后补全。
+function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function lsSet(k, v){
+  try{
+    localStorage.setItem(k, v);
+  }catch(e){
+    if(!STATE.storageWarned){
+      STATE.storageWarned = true;
+      alert("本地存储写入失败（可能是浏览器存储空间已满或隐私模式禁用了 localStorage）。\n\n本次及后续修改可能无法在刷新后保留，建议立即使用「角色簿 → 导出」备份角色 JSON。");
+    }
+  }
+}
+
 const PRUNE_PROTECT = ["fields", "stats", "states"];
 function pruneEmpty(o, protect){
   if(Array.isArray(o)) return o;
@@ -925,26 +701,25 @@ function pruneEmpty(o, protect){
 function pruneChar(c){ return pruneEmpty(cloneDeep(c), PRUNE_PROTECT); }
 function pruneCustom(c){ return pruneEmpty(cloneDeep(c)); }
 function save(){
-  const rec = activeRecord();
-  if(rec) rec.char = char;   // char 是记录的引用，通常已同步；显式写回以防 char 被整体替换
-  lsSet("dw-roster", JSON.stringify(roster.map(r => ({id: r.id, name: r.name, char: pruneChar(r.char)}))));
-  lsSet("dw-active", JSON.stringify(activeId));
-  lsSet("dw-custom", JSON.stringify(pruneCustom(customData)));
-  lsSet("dw-ui", JSON.stringify({mode, refTab, introCollapsed}));
+  lsSet("dw-roster", JSON.stringify(STATE.roster.map(r => ({id: r.id, name: r.name, char: pruneChar(r.char)}))));
+  lsSet("dw-active", JSON.stringify(STATE.activeId));
+  lsSet("dw-custom", JSON.stringify(pruneCustom(STATE.customData)));
+  lsSet("dw-ui", JSON.stringify({mode: STATE.mode, refTab: STATE.refTab, introCollapsed: STATE.introCollapsed}));
 }
-function saveRules(){ lsSet("dw-rules-stack", JSON.stringify(ruleStack)); }
+function saveRules(){ lsSet("dw-rules-stack", JSON.stringify(STATE.ruleStack)); }
 function loadRules(){
   const s = lsGet("dw-rules-stack");
   if(s !== null){
-    // 有规则栈键（哪怕是空数组），说明是新版存储，直接用它，不再回退旧键
-    try{ const arr = JSON.parse(s); if(Array.isArray(arr)) ruleStack = arr; }catch(e){}
+    try{ const arr = JSON.parse(s); if(Array.isArray(arr)) STATE.ruleStack = arr; }catch(e){}
     return;
   }
 }
 function normalizeCustomData(){
-  customData.classes = customData.classes || [];
+  STATE.customData.classes = STATE.customData.classes || [];
 }
-function normalizeChar(){
+function normalizeChar(c){
+  const char = c || activeChar();
+  if(!char) return;
   char.fields = char.fields || {};
   char.stats = char.stats || {};
   char.states = char.states || {};
@@ -955,42 +730,32 @@ function normalizeChar(){
   char.moveListTexts = char.moveListTexts || {};
   char.moveListMoves = char.moveListMoves || {};
   char.moveListGroups = char.moveListGroups || {};
-  // 补全自定义动作 / 分组的 id
-  Object.values(char.moveListMoves).forEach(arr => (arr||[]).forEach(m => { if(!m.id) m.id = uid(); }));
-  Object.values(char.moveListGroups).forEach(arr => (arr||[]).forEach(g => { if(!g.key) g.key = uid(); }));
-  // 补齐当前 header 新声明、而存档里还没有的字段
+  Object.values(char.moveListMoves).forEach(arr => (arr || []).forEach(m => { if(!m.id) m.id = uid(); }));
+  Object.values(char.moveListGroups).forEach(arr => (arr || []).forEach(g => { if(!g.key) g.key = uid(); }));
   seedChar(char, headerFor(getClass(char.classId)));
 }
-// ============ 名册（多角色） ============
-// 生成不重复的默认名（角色簿名独立于卡内姓名，默认"未命名角色 / 未命名角色2 / …"）
+
+/* ============ 名册（多角色） ============ */
 function defaultRosterName(){
-  if(!roster.some(r => r.name === "未命名角色")) return "未命名角色";
+  if(!STATE.roster.some(r => r.name === "未命名角色")) return "未命名角色";
   let i = 2;
-  while(roster.some(r => r.name === ("未命名角色" + i))) i++;
+  while(STATE.roster.some(r => r.name === ("未命名角色" + i))) i++;
   return "未命名角色" + i;
 }
-// 判断是否为默认名（空 / "未命名角色" / "未命名角色N"）
 function isDefaultRosterName(n){
   return !n || n === "未命名角色" || /^未命名角色\d+$/.test(n);
 }
 function newCharRecord(){
   return {id: uid(), name: defaultRosterName(), char: defaultChar()};
 }
-function activeRecord(){
-  return roster.find(r => r.id === activeId) || null;
-}
 function rosterLabel(rec){
   return (rec.name && rec.name.trim()) || "未命名角色";
 }
-// 确保名册非空、当前记录有效，并把 char 指向当前记录。
-// 依赖 header（normalizeChar 会 seedChar），须在 applyData 之后调用。
 function ensureChar(){
-  if(!roster.length) roster.push(newCharRecord());
-  if(!roster.find(r => r.id === activeId)) activeId = roster[0].id;
-  char = activeRecord().char;
+  if(!STATE.roster.length) STATE.roster.push(newCharRecord());
+  if(!STATE.roster.find(r => r.id === STATE.activeId)) STATE.activeId = STATE.roster[0].id;
   normalizeChar();
 }
-// 名册结构变化后统一重渲染 + 存档
 function afterRosterChange(){
   renderCharSelect();
   renderClassSelect();
@@ -1000,39 +765,38 @@ function afterRosterChange(){
   save();
 }
 function switchChar(id){
-  const rec = roster.find(r => r.id === id);
-  if(!rec || id === activeId) return;
-  activeId = id;
-  char = rec.char;
+  const rec = STATE.roster.find(r => r.id === id);
+  if(!rec || id === STATE.activeId) return;
+  STATE.activeId = id;
   afterRosterChange();
 }
 function addNewChar(){
   const rec = newCharRecord();
-  roster.unshift(rec);   // 新角色插到顶部，与规则栈 / 顶部导入区一致
-  activeId = rec.id;
-  char = rec.char;
+  STATE.roster.unshift(rec);
+  STATE.activeId = rec.id;
+  normalizeChar();
   afterRosterChange();
 }
 function deleteChar(id){
-  const rec = roster.find(r => r.id === id);
+  const rec = STATE.roster.find(r => r.id === id);
   if(!rec) return;
-  roster.splice(roster.indexOf(rec), 1);
-  if(activeId === id){
-    if(!roster.length) roster.push(newCharRecord());
-    activeId = roster[0].id;
-    char = roster[0].char;
+  STATE.roster.splice(STATE.roster.indexOf(rec), 1);
+  if(STATE.activeId === id){
+    if(!STATE.roster.length) STATE.roster.push(newCharRecord());
+    STATE.activeId = STATE.roster[0].id;
+    normalizeChar();
   }
   afterRosterChange();
 }
 function clearRoster(){
-  roster = [newCharRecord()];
-  activeId = roster[0].id;
-  char = roster[0].char;
+  STATE.roster = [newCharRecord()];
+  STATE.activeId = STATE.roster[0].id;
+  normalizeChar();
   afterRosterChange();
 }
 function mergeClasses(classes){
-  const seen = new Set(customData.classes.map(x => x.id));
-  customData.classes = customData.classes.concat((classes||[]).filter(x => x && x.id && !seen.has(x.id)));
+  const seen = new Set(STATE.customData.classes.map(x => x.id));
+  STATE.customData.classes = STATE.customData.classes.concat((classes || []).filter(x => x && x.id && !seen.has(x.id)));
 }
 function load(){
   try{
@@ -1040,28 +804,447 @@ function load(){
     if(rs !== null){
       const arr = JSON.parse(rs);
       if(Array.isArray(arr)){
-        roster = arr.map(r => ({id: (r && r.id) || uid(), name: (r && r.name) || "", char: Object.assign(defaultChar(), (r && r.char) || {})}));
+        STATE.roster = arr.map(r => ({id: (r && r.id) || uid(), name: (r && r.name) || "", char: Object.assign(defaultChar(), (r && r.char) || {})}));
       }
     }
     const act = lsGet("dw-active");
-    if(act !== null){ try{ activeId = JSON.parse(act); }catch(e){} }
-    const cu = lsGet("dw-custom"); if(cu){ try{ customData = JSON.parse(cu); }catch(e){} }
-    const ui = lsGet("dw-ui"); if(ui){ try{ const u = JSON.parse(ui); if(u.mode==="view"||u.mode==="edit") mode=u.mode; if(u.refTab && REF_SECTIONS.some(s=>s.id===u.refTab)) refTab=u.refTab; if(typeof u.introCollapsed === "boolean") introCollapsed = u.introCollapsed; }catch(e){} }
+    if(act !== null){ try{ STATE.activeId = JSON.parse(act); }catch(e){} }
+    const cu = lsGet("dw-custom"); if(cu){ try{ STATE.customData = JSON.parse(cu); }catch(e){} }
+    const ui = lsGet("dw-ui");
+    if(ui){
+      try{
+        const u = JSON.parse(ui);
+        if(u.mode === "view" || u.mode === "edit") STATE.mode = u.mode;
+        if(u.refTab && RULES.refSections.some(s => s.id === u.refTab)) STATE.refTab = u.refTab;
+        if(typeof u.introCollapsed === "boolean") STATE.introCollapsed = u.introCollapsed;
+      }catch(e){}
+    }
   }catch(e){}
   normalizeCustomData();
   ensureChar();
 }
 
-/* ============ 渲染 ============ */
-/* ============ 区域标题渲染 ============ */
-// 从 areaHeaders + 职业覆盖中取出某个 rightStat 的定义
-function findRightStat(areaKey, statKey, cls) {
+/* ============ 规则栈 ============ */
+function effectiveRules(){
+  return STATE.ruleStack.reduce((acc, layer) => deepMerge(acc, layer.data), {});
+}
+function applyEffective(){
+  applyData(effectiveRules());
+  ensureChar();
+  if(!RULES.data || !RULES.data.classes || !RULES.data.classes.length){
+    renderNoRules();
+    save();
+    return;
+  }
+  renderCharSelect(); renderClassSelect(); renderPlaybook(); renderRef(); renderRosterPanel(); save();
+}
+function checkAffected(after){
+  const char = activeChar();
+  const items = [];
+  const cls = (after.classes || []).find(c => c.id === char.classId);
+  if(!cls){
+    if(char.classId) items.push(`· 当前${getClassLabel()}「${char.classId}」`);
+    return items;
+  }
+  const areas = (after.meta && after.meta.areas) || {};
+  for(const areaKey of Object.keys(char.moveListSelections || {})){
+    const sel = char.moveListSelections[areaKey] || [];
+    if(!sel.length) continue;
+    const base = areas[areaKey];
+    const override = (cls.areas && cls.areas[areaKey]) || {};
+    const area = deepMerge(base, override);
+    const title = area.title || areaKey;
+    const label = n => (char.moveListGroupNames && char.moveListGroupNames[`${areaKey}::${n}`]) || n;
+
+    if(!area || area.type !== "moveList"){
+      sel.forEach(n => items.push("· " + title + "「" + label(n) + "」"));
+      continue;
+    }
+    const keys = [];
+    (area.groups || []).forEach(g => { keys.push(g.key); (g.moves || []).forEach(m => keys.push(moveSelKey(m))); });
+    (area.moves || []).forEach(m => keys.push(moveSelKey(m)));
+    moveListCustomGroups(areaKey).forEach(g => keys.push(g.key));
+    moveListCustomMoves(areaKey).forEach(m => keys.push(moveSelKey(m)));
+    sel.forEach(n => { if(!keys.includes(n)) items.push("· " + title + "「" + label(n) + "」"); });
+  }
+  return items;
+}
+function confirmRuleChange(actionName, layerName, newStack){
+  const after = newStack.reduce((acc, l) => deepMerge(acc, l.data), {});
+  const affected = checkAffected(after);
+  let msg = "确定" + actionName + "「" + layerName + "」？";
+  if(affected.length) msg = "检测到" + actionName + "后你角色卡里的以下条目可能受影响：\n\n" + affected.join("\n") + "\n\n确定" + actionName + "？";
+  return confirm(msg);
+}
+function removeRule(index){
+  const layer = STATE.ruleStack[index];
+  if(!layer) return;
+  const afterStack = STATE.ruleStack.filter((_, i) => i !== index);
+  if(!confirmRuleChange("移除", layer.name, afterStack)) return;
+  STATE.ruleStack = afterStack;
+  saveRules();
+  applyEffective();
+  renderRulesPanel();
+}
+function reloadRule(index){
+  const layer = STATE.ruleStack[index];
+  if(!layer) return;
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".json";
+  input.onchange = e => {
+    const f = e.target.files[0];
+    if(!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try{
+        const newData = JSON.parse(String(reader.result || ""));
+        const tempStack = STATE.ruleStack.map((l, i) => i === index ? {name: f.name, data: newData} : l);
+        if(!confirmRuleChange("重载", layer.name, tempStack)) return;
+        STATE.ruleStack[index] = {name: f.name, data: newData};
+        saveRules();
+        applyEffective();
+        renderRulesPanel();
+      }catch(err){ alert("规则 JSON 解析失败：" + err.message); }
+    };
+    reader.readAsText(f);
+  };
+  input.click();
+}
+function clearRules(){
+  if(STATE.ruleStack.length && !confirm("确定清空整个规则栈（移除全部 " + STATE.ruleStack.length + " 层）？")) return;
+  STATE.ruleStack = [];
+  saveRules();
+  applyData(null);
+  renderNoRules();
+  save();
+}
+function importRulesFile(f){
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try{
+      const data = JSON.parse(String(reader.result || ""));
+      if(STATE.ruleStack.length === 0 && (!data || !data.classes || !data.classes.length)){
+        alert("第一份导入的规则（底层）应包含 classes 数组。"); return;
+      }
+      STATE.ruleStack.push({name: f.name, data});
+      saveRules();
+      applyEffective();
+      renderRulesPanel();
+    }catch(err){ alert("规则 JSON 解析失败：" + err.message); }
+  };
+  reader.readAsText(f);
+}
+function importRules(e){
+  importRulesFile(e.target.files[0]);
+  e.target.value = "";
+}
+
+// ===== markdown.js =====
+/* ============ 文本、Markdown、标签与内联填空位 ============ */
+function tagSectionData(){
+  return RULES.refSections.filter(s => s.type === "tags").map(s => refSectionData(s.id));
+}
+function buildTagMap(){
+  RULES.tagColorMap = {};
+  for(const tagsData of tagSectionData()){
+    (tagsData.tags || []).forEach(tag => {
+      if(tag.name && tag.color){
+        RULES.tagColorMap[tag.name] = {
+          color: tag.color,
+          textColor: tag.textColor || null
+        };
+      }
+    });
+    (tagsData.groups || []).forEach(g => {
+      (g.tags || []).forEach(tag => {
+        if(tag.name && tag.color){
+          RULES.tagColorMap[tag.name] = {
+            color: tag.color,
+            textColor: tag.textColor || null
+          };
+        }
+      });
+    });
+  }
+}
+function getTagColor(tagName){
+  return RULES.tagColorMap[tagName] || null;
+}
+function esc(s){
+  return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+}
+function safeCssColor(c){
+  const s = String(c == null ? "" : c).trim();
+  if(!s) return "";
+  if(/^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{2,30}|(?:rgb|rgba|hsl|hsla)\([0-9.,%\s/+-]+\)|var\(--[a-zA-Z0-9_-]+\))$/.test(s)){
+    return esc(s);
+  }
+  return "";
+}
+function stripTags(html){
+  return String(html || "").replace(/<[^>]+>/g, "");
+}
+function inlineMarkdown(t){
+  return esc(t).replace(/\{([^{}]+)\}/g, (match, tagName) => {
+    const tagStyle = getTagColor(tagName);
+    let style = "";
+    if(tagStyle){
+      const bg = safeCssColor(tagStyle.color);
+      const fg = safeCssColor(tagStyle.textColor);
+      if(bg || fg){
+        style = ` style="${bg ? `background:${bg};` : ""}${fg ? `color:${fg};` : ""}"`;
+      }
+    }
+    return `<span class="tag"${style}>${tagName}</span>`;
+  }).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/\*([^*]+)\*/g, "<em>$1</em>");
+}
+function markdownToHtml(md){
+  const lines = String(md || "").split("\n");
+  const out = []; let list = []; let para = [];
+  const flushList = () => { if(list.length){ out.push("<ul>" + list.map(x => "<li>" + x + "</li>").join("") + "</ul>"); list = []; } };
+  const flushPara = () => { if(para.length){ out.push("<p>" + para.map(inlineMarkdown).join("<br>") + "</p>"); para = []; } };
+  for(const line of lines){
+    const m = line.match(/^\s*[-*]\s+(.*)$/);
+    if(m){ flushPara(); list.push(inlineMarkdown(m[1])); continue; }
+    if(line.trim() === ""){ flushList(); flushPara(); continue; }
+    flushList(); para.push(line.trim());
+  }
+  flushList(); flushPara();
+  return out.join("");
+}
+function applyBoxes(html, key){
+  let idx = 0;
+  return String(html || "").replace(/\[([ xX])\]/g, (m, c) => {
+    const box = `<input type="checkbox" class="mbox" data-movebox="${esc(key)}" data-box="${idx}"${c !== " " ? " checked" : ""}>`;
+    idx++;
+    return box;
+  });
+}
+function renderBlank(key, content, areaKey, editable){
+  const val = plainGet(areaKey, key, "");
+  if(!editable) return val ? inlineMarkdown(val) : (content ? esc(content) : "＿");
+  return `<span class="blank-wrap"><input class="blank" data-plain-op="blank" data-area-key="${esc(areaKey)}" data-key="${esc(key)}" value="${esc(val)}" placeholder="${esc(content || "")}"><span class="blank-sizer" aria-hidden="true"></span></span>`;
+}
+function protectBlanks(text){
+  const blanks = [];
+  const t = String(text || "").replace(/\[\[([^:\]]+)(?::([^\]]*))?\]\]/g, (m, key, content) => {
+    blanks.push({key, content});
+    return `\uE000${blanks.length - 1}\uE001`;
+  });
+  return {
+    text: t,
+    restore(html, areaKey, editable){
+      return String(html).replace(/\uE000(\d+)\uE001/g, (m, i) => {
+        const b = blanks[+i];
+        return b ? renderBlank(b.key, b.content, areaKey, editable) : "";
+      });
+    }
+  };
+}
+function renderInline(text, areaKey, editable){
+  const pb = protectBlanks(text);
+  return pb.restore(inlineMarkdown(pb.text), areaKey, editable);
+}
+function toggleTextBox(md, index){
+  let i = 0;
+  return String(md || "").replace(/\[([ xX])\]/g, (m, c) => {
+    if(i === index){ i++; return c === " " ? "[x]" : "[ ]"; }
+    i++;
+    return m;
+  });
+}
+function renderFieldMarkdown(md, key, get, set){
+  STATE.boxReg[key] = {get, set};
+  return applyBoxes(markdownToHtml(md), key);
+}
+
+// ===== formula.js =====
+/* ============ 数值工具 ============ */
+function isFilled(v){
+  return v !== undefined && v !== null && v !== "";
+}
+function parseNumOrNull(v){
+  if(typeof v === "number") return Number.isFinite(v) ? Math.trunc(v) : null;
+  if(v === undefined || v === null) return null;
+  const s = String(v).trim();
+  if(!/^-?\d+$/.test(s)) return null;
+  return parseInt(s, 10);
+}
+
+/* ============ 属性、状态、公式与区域配置查询 ============ */
+function statItem(statKey, header){
+  const char = activeChar();
+  const h = header || headerFor(getClass(char.classId));
+  return h.stats.items.find(s => s.id === statKey || s.label === statKey) || null;
+}
+function statValue(statKey, header){
+  const char = activeChar();
+  const item = statItem(statKey, header);
+  if(!item) return null;
+  const v = char.stats[item.id];
+  if(v === null) return null;
+  if(v === undefined || v === "") return item.default !== undefined ? parseNumOrNull(item.default) : null;
+  return parseNumOrNull(v);
+}
+function rawMod(item, value, header){
+  if(value === null || value === undefined) return null;
+  const char = activeChar();
+  if(item.type !== "score") return value;
+  const h = header || headerFor(getClass(char.classId));
+  const table = h.stats.modTable;
+  if(!table) return 0;
+  for(const r of Object.keys(table)){
+    const parts = String(r).split("-");
+    const lo = parseInt(parts[0], 10);
+    const hi = parts.length > 1 ? parseInt(parts[1], 10) : Infinity;
+    if(!Number.isNaN(lo) && value >= lo && value <= hi) return table[r];
+  }
+  return 0;
+}
+function effModOf(item, header){
+  const char = activeChar();
+  const h = header || headerFor(getClass(char.classId));
+  const value = statValue(item.id, h);
+  if(value === null) return null;
+  const rm = rawMod(item, value, h);
+  return rm === null ? null : rm - statePenalty(item, h);
+}
+function statePenalty(item, header){
+  const char = activeChar();
+  const h = header || headerFor(getClass(char.classId));
+  let penalty = 0;
+  boundFlags(item, h).forEach(c => {
+    if(c.effect !== "modPenalty") return;
+    if((char.states[c.id] || 0) > 0) penalty += 1;
+  });
+  return penalty;
+}
+function boundFlags(item, header){
+  const char = activeChar();
+  const h = header || headerFor(getClass(char.classId));
+  return h.stats.flags.filter(c =>
+    c.boundStat !== undefined && (c.boundStat === item.id || c.boundStat === item.label));
+}
+function repColorFor(item, header){
+  const char = activeChar();
+  const h = header || headerFor(getClass(char.classId));
+  for(const c of boundFlags(item, h)){
+    if(c.effect === "colorRep" && (char.states[c.id] || 0) > 0) return c.color || null;
+  }
+  return null;
+}
+function fmtMod(m){
+  if(m === null || m === undefined) return "—";
+  return (m > 0 ? "+" : "") + m;
+}
+function refreshMods(){
+  const char = activeChar();
+  const header = headerFor(getClass(char.classId));
+  header.stats.items.forEach(item => {
+    const el = $q(`[data-mod="${cssEsc(item.id)}"]`);
+    if(el){
+      const em = effModOf(item, header);
+      el.textContent = fmtMod(em);
+      el.classList.toggle("penalized", em !== null && statePenalty(item, header) > 0);
+    }
+  });
+}
+
+function findHeaderField(key, header){
+  const h = header || headerFor(getClass(activeChar().classId));
+  return h.charInfo.concat(h.metrics.fields).find(f => f.id === key || f.label === key) || null;
+}
+function findRightStatByLabel(label){
+  const char = activeChar();
+  const cls = getClass(char.classId);
+  const keys = new Set(Object.keys(RULES.areas));
+  if(cls && cls.areas) Object.keys(cls.areas).forEach(k => keys.add(k));
+  for(const areaKey of keys){
+    const stats = getAreaHeader(areaKey, cls).rightStats || [];
+    const def = stats.find(s => s.label === label);
+    if(def) return def;
+  }
+  return null;
+}
+function evalFormula(formula, ctx){
+  const char = activeChar();
+  const terms = String(formula || "").split("+").map(t => t.trim()).filter(t => t !== "");
+  if(!terms.length) return null;
+  const header = headerFor(getClass(char.classId));
+  let sum = 0;
+  for(const t of terms){
+    if(/^-?\d+$/.test(t)){ sum += parseInt(t, 10); continue; }
+    if(statItem(t, header)){
+      const sv = statValue(t, header);
+      if(sv === null) return null;
+      sum += sv;
+      continue;
+    }
+    if(findHeaderField(t, header)){
+      const fv = fieldValueByKey(t, header);
+      if(fv === null) return null;
+      sum += fv;
+      continue;
+    }
+    if(findRightStatByLabel(t)){
+      const rv = statValueByLabel(t);
+      if(rv === null) return null;
+      sum += rv;
+      continue;
+    }
+    return null;
+  }
+  return sum;
+}
+function fieldValueByKey(key, header){
+  const char = activeChar();
+  const def = findHeaderField(key, header);
+  if(!def) return null;
+  const cur = char.fields[def.id];
+  if(cur === null) return null;
+  if(isFilled(cur)) return parseNumOrNull(cur);
+  return def.default !== undefined ? parseNumOrNull(def.default) : null;
+}
+function statValueByLabel(label){
+  const char = activeChar();
+  const def = findRightStatByLabel(label);
+  if(!def) return null;
+  const cur = char.fields[def.key];
+  if(cur === null) return null;
+  if(isFilled(cur)) return parseNumOrNull(cur);
+  return def.default !== undefined ? parseNumOrNull(def.default) : null;
+}
+function applyFormula(target){
+  const char = activeChar();
+  const cls = getClass(char.classId);
+  if(!cls) return;
+  const field = headerFor(cls).metrics.fields.find(f => f.id === target);
+  const formula = field ? field.formula : (statDefByKey(target, cls) || {}).formula;
+  if(!formula) return;
+  const v = evalFormula(formula);
+  if(v != null) char.fields[target] = v;
+  renderPlaybook(); save();
+}
+
+function getAreaHeader(areaKey, cls){
+  const cacheKey = (cls ? (cls.id || "") : "") + "\0" + areaKey;
+  if(RULES.areaCache[cacheKey]) return RULES.areaCache[cacheKey];
+  const override = (cls && cls.areas && cls.areas[areaKey]) || {};
+  const base = RULES.areas[areaKey];
+  const res = !base ? deepMerge({}, override) : deepMerge(base, override);
+  RULES.areaCache[cacheKey] = res;
+  return res;
+}
+function findRightStat(areaKey, statKey, cls){
   const h = getAreaHeader(areaKey, cls);
   return (h.rightStats || []).find(s => s.key === statKey) || null;
 }
-// 按 key 反查定义（供 applyFormula / defaultStatValue 使用）
 function statDefByKey(statKey, cls){
-  for(const areaKey of Object.keys(AREAS)){
+  const keys = new Set(Object.keys(RULES.areas));
+  if(cls && cls.areas) Object.keys(cls.areas).forEach(k => keys.add(k));
+  for(const areaKey of keys){
     const d = findRightStat(areaKey, statKey, cls);
     if(d) return d;
   }
@@ -1071,578 +1254,88 @@ function statFormula(statKey, cls){
   const d = statDefByKey(statKey, cls);
   return d ? d.formula : undefined;
 }
-// rightStat 的默认值：公式算得出就用它，算不出退回公式首项的常数
 function defaultStatValue(statKey, cls){
-  const f = statFormula(statKey, cls);
-  if(!f) return 0;
-  const v = evalFormula(f);
-  if(v != null) return v;
-  return parseInt(String(f).split("+")[0], 10) || 0;
+  const d = statDefByKey(statKey, cls);
+  if(!d) return null;
+  if(d.formula){
+    const v = evalFormula(d.formula);
+    if(v != null) return v;
+  }
+  if(d.default !== undefined) return d.default;
+  return null;
 }
-// metrics 字段的默认值：有公式先算公式，否则取声明的 default。
-// 职业覆盖已在 headerFor 里合并进 field，这里不必再看 cls。
 function defaultFieldValue(field){
   if(field.formula){
     const v = evalFormula(field.formula);
     if(v != null) return v;
   }
   if(field.default !== undefined) return field.default;
-  return field.type === "number" ? 0 : "";
+  if(field.type === "track") return 0;
+  if(field.type === "number") return null;
+  return "";
+}
+function shownFieldValue(def, key){
+  const char = activeChar();
+  const raw = char.fields[key];
+  if(raw === null) return null;
+  if(raw !== undefined && raw !== "") return raw;
+  return def ? defaultFieldValue(def) : null;
 }
 
-function getAreaHeader(areaKey, cls) {
-  const override = (cls && cls.areas && cls.areas[areaKey]) || {};
-  const base = AREAS[areaKey];
-  // 类独有的区域：没有 meta 基础，直接以职业定义为准
-  if (!base) return deepMerge({}, override);
-  // 直接深度合并整个区域对象
-  return deepMerge(base, override);
-}
+function stepField(scope, key, dir){
+  const char = activeChar();
+  const delta = parseInt(dir, 10) || 0;
+  const header = headerFor(getClass(char.classId));
 
-function renderAreaHeader(areaKey, cls, extraRight) {
-  const area = getAreaHeader(areaKey, cls);
-  if (!area.title) return "";
-
-  let leftSide = esc(area.title);
-  if (area.note) leftSide += ` <small>${esc(area.note)}</small>`;
-
-  const right = (area.rightStats || []).map(s => renderRightStat(s, cls));
-  if (extraRight) right.push(extraRight);
-  const rightSide = right.length ? `<span class="h3r">${right.join(" ")}</span>` : "";
-
-  return `<h3><span>${leftSide}</span>${rightSide}</h3>`;
-}
-
-/* ============ Plain 区域模板 ============ */
-function plainGet(areaKey, key, dflt){
-  const a = char.areaData && char.areaData[areaKey];
-  const v = a ? a[key] : undefined;
-  return v === undefined ? dflt : v;
-}
-function plainSet(areaKey, key, val){
-  if(!char.areaData) char.areaData = {};
-  if(!char.areaData[areaKey]) char.areaData[areaKey] = {};
-  char.areaData[areaKey][key] = val;
-}
-// 获取元素的渲染策略（中心化判断）
-function getPlainRenderStrategy(el){
-  const viewMode = (mode === "edit") ? "editable" : (el.view || "readonly");
-  
-  return {
-    shouldRender: viewMode !== "hide",
-    isEditable: viewMode === "editable",
-    addGreyClass: viewMode === "grey",
-    hideUnselected: viewMode === "hideUnselect",
-    greyUnselected: viewMode === "greyUnselect"
-  };
-}
-
-function plainText(areaKey, el){
-  const strategy = getPlainRenderStrategy(el);
-  if(!strategy.shouldRender) return "";
-  
-  const stateKey = el.key || ("_text" + el._idx);
-  const boxKey = "plain::" + areaKey + "::" + stateKey;
-  const raw = plainGet(areaKey, stateKey, el.value || "");
-  const pb = protectBlanks(raw);
-  const content = pb.restore(renderFieldMarkdown(
-    pb.text,
-    boxKey,
-    () => plainGet(areaKey, stateKey, el.value || ""),
-    t => plainSet(areaKey, stateKey, t)
-  ), areaKey, strategy.isEditable);
-  
-  const wrapped = `<div class="md">${content}</div>`;
-  return strategy.addGreyClass ? `<div class="grey">${wrapped}</div>` : wrapped;
-}
-
-function plainHint(areaKey, el){
-  const strategy = getPlainRenderStrategy(el);
-  if(!strategy.isEditable) return "";
-  return `<div class="hint md">${markdownToHtml(el.value || "")}</div>`;
-}
-
-function plainChoices(areaKey, el){
-  const strategy = getPlainRenderStrategy(el);
-  if(!strategy.shouldRender) return "";
-  
-  const selected = plainGet(areaKey, el.key, []);
-  const options = el.value || [];
-  
-  // 根据策略决定显示哪些选项
-  let visible = options;
-  if(!strategy.isEditable && strategy.hideUnselected){
-    // hideUnselect: 只显示已选中项
-    visible = options.filter(o => selected.includes(o));
-    if(!visible.length) return "";
-  }
-  // 默认（readonly）、grey、greyUnselected: 显示所有选项
-  
-  // 默认 layout 为 line，只有显式设为 break 才换行
-  const useLineLayout = el.layout !== "break";
-  
-  const boxes = visible.map(o => {
-    const checked = selected.includes(o);
-    const dis = strategy.isEditable ? "" : " disabled";
-    const itemGrey = (strategy.greyUnselected && !checked) ? " grey" : "";
-    // line 模式：去掉 .opt 容器，直接用 label 包裹，避免 padding 导致的对齐问题
-    if(useLineLayout){
-      return `<label class="${itemGrey}" style="display:inline-flex;align-items:center;gap:4px;font-size:12.5px"><input type="checkbox" class="chk" value="${esc(o)}" data-plain="choice:${areaKey}:${el.key}"${checked ? " checked" : ""}${dis}> ${renderInline(o, areaKey, strategy.isEditable)}</label>`;
-    }
-    // break 模式：保持原有的 .opt 容器
-    return `<div class="opt${itemGrey}"><label class="optt"><input type="checkbox" class="chk" value="${esc(o)}" data-plain="choice:${areaKey}:${el.key}"${checked ? " checked" : ""}${dis}> ${renderInline(o, areaKey, strategy.isEditable)}</label></div>`;
-  }).join("");
-  
-  if(!el.label){
-    const html = useLineLayout ? `<div class="addrow" style="margin-top:0">${boxes}</div>` : boxes;
-    return strategy.addGreyClass ? `<div class="grey">${html}</div>` : html;
-  }
-  
-  // 有 label 时
-  if(useLineLayout){
-    // line 模式：label 紧贴选项，选项之间有间距
-    const content = `<div class="choices-line"><b style="white-space:nowrap">${renderInline(el.label, areaKey, strategy.isEditable)}：</b><div class="choices-line-items">${boxes}</div></div>`;
-    return strategy.addGreyClass ? `<div class="grey">${content}</div>` : content;
+  let def, cur;
+  if(scope === "stat"){
+    def = header.stats.items.find(s => s.id === key);
+    cur = statValue(key, header);
   } else {
-    // break 模式：label 与第一个选项对齐，其余选项缩进
-    const content = `<div class="choices-break"><b class="choices-label">${renderInline(el.label, areaKey, strategy.isEditable)}：</b><div>${boxes}</div></div>`;
-    return strategy.addGreyClass ? `<div class="grey">${content}</div>` : content;
+    def = header.charInfo.concat(header.metrics.fields).find(f => f.id === key);
+    cur = shownFieldValue(def, key);
   }
+  if(!def) return;
+
+  const base = parseNumOrNull(cur);
+  let next = (base === null ? 0 : base) + delta;
+  if(def.min !== undefined) next = Math.max(parseInt(def.min, 10), next);
+  if(def.max !== undefined) next = Math.min(parseInt(def.max, 10), next);
+
+  if(scope === "stat") char.stats[key] = next;
+  else char.fields[key] = next;
+  renderPlaybook(); save();
 }
 
-function plainInput(areaKey, el){
-  const strategy = getPlainRenderStrategy(el);
-  if(!strategy.shouldRender) return "";
-  
-  const value = plainGet(areaKey, el.key, el.prefix || "");
-  const lab = el.label ? `<b>${renderInline(el.label, areaKey, strategy.isEditable)}</b>：` : "";
-  
-  if(strategy.isEditable){
-    const hintHtml = el.hint ? `<div class="origin-hint">${esc(el.hint)}</div>` : "";
-    return `<div class="origin-line"><div class="origin-row">${lab}<input data-plain="input:${areaKey}:${el.key}" value="${esc(value)}" placeholder="${esc(el.tip || "")}"></div>${hintHtml}</div>`;
-  } else {
-    if(!value) return "";
-    const html = `<div class="origin-line">${lab}${esc(value)}</div>`;
-    return strategy.addGreyClass ? html.replace(/^<div/, '<div class="grey"') : html;
-  }
-}
-
-function plainTrack(areaKey, el){
-  const strategy = getPlainRenderStrategy(el);
-  if(!strategy.shouldRender) return "";
-  const dis = strategy.isEditable ? "" : " disabled";
-  const segs = el.value || [];
-
-  // 定位零点（zero:true 或最靠左的 label）并记录各 label 槽位下标
-  const labelIdx = [];
-  let acc = 0, zeroIndex = -1;
-  for(const item of segs){
-    if(item.label !== undefined){
-      labelIdx.push(acc);
-      if(item.zero && zeroIndex < 0) zeroIndex = acc;
-    } else if(item.slots !== undefined) acc += item.slots;
-  }
-  const hasZero = zeroIndex >= 0;
-  if(!hasZero) zeroIndex = labelIdx.length ? labelIdx[0] : 0;
-
-  // 左右填充数（非 dual 是有符号整数，dual 是 {left,right}）
-  const dual = el.dual === true && hasZero;
-  const raw = plainGet(areaKey, el.key, 0);
-  const o = dual ? (raw && typeof raw === 'object' ? raw : {}) : null;
-  const leftFill = dual ? (o.left || 0) : (raw < 0 ? -raw : 0);
-  const rightFill = dual ? (o.right || 0) : (raw > 0 ? raw : 0);
-
-  // 高亮 label 下标集合："all" 全亮；否则按到达
-  const firstAtLeast = x => { for(let i = 0; i < labelIdx.length; i++) if(labelIdx[i] >= x) return i; return -1; };
-  const lastAtMost = x => { for(let i = labelIdx.length - 1; i >= 0; i--) if(labelIdx[i] <= x) return i; return -1; };
-  const hl = new Set();
-  if(el.highlight === "all") labelIdx.forEach((_, i) => hl.add(i));
-  else if(dual){
-    const li = firstAtLeast(zeroIndex - leftFill), ri = lastAtMost(zeroIndex + rightFill);
-    if(labelIdx[li] === zeroIndex && labelIdx[ri] === zeroIndex) hl.add(li);
-    else { if(labelIdx[li] !== zeroIndex) hl.add(li); if(labelIdx[ri] !== zeroIndex) hl.add(ri); }
-  } else {
-    const cur = raw >= 0 ? lastAtMost(zeroIndex + raw) : firstAtLeast(zeroIndex + raw);
-    if(cur >= 0) hl.add(cur);
-  }
-
-  // 渲染
-  const slotOn = gi => (gi >= zeroIndex - leftFill && gi < zeroIndex) || (gi >= zeroIndex && gi < zeroIndex + rightFill);
-  let gi = 0, li = 0, html = "";
-  for(const item of segs){
-    if(item.label !== undefined){
-      html += `<span class="trl${hl.has(li) ? " on" : ""}">${renderInline(item.label, areaKey, strategy.isEditable)}</span>`;
-      li++;
-    } else if(item.slots !== undefined){
-      for(let i = 0; i < item.slots; i++){
-        html += `<button type="button" class="trc${slotOn(gi) ? " on" : ""}" data-plain="track:${areaKey}:${el.key}:${gi}:${zeroIndex}:${dual ? 1 : 0}"${dis}></button>`;
-        gi++;
-      }
-    }
-  }
-
-  const trackHtml = `<div class="track">${html}</div>`;
-  if(!el.label) return strategy.addGreyClass ? `<div class="grey">${trackHtml}</div>` : trackHtml;
-  const content = `<div style="display:flex;align-items:center"><b style="white-space:nowrap">${renderInline(el.label, areaKey, strategy.isEditable)}：</b>${trackHtml}</div>`;
-  return strategy.addGreyClass ? `<div class="grey">${content}</div>` : content;
-}
-
-// inputGroup：一组可增删的文本行（存 string[]），复用 .origin-line / .addrow 外观。
-// 行内容在查看模式走 markdown 渲染，因此 [ ] 会变成可交互勾选框（如“关系深度：[ ] [ ] [ ]”）。
-function plainInputGroup(areaKey, el){
-  const strategy = getPlainRenderStrategy(el);
-  if(!strategy.shouldRender) return "";
-  let list = plainGet(areaKey, el.key, undefined);
-  if(list === undefined){
-    list = (el.value || []).slice();
-    plainSet(areaKey, el.key, list);
-  }
-  if(!Array.isArray(list)) list = [];
-  const tip = el.tip || el.addLabel || "";
-  const rows = list.map((v, i) => {
-    if(strategy.isEditable){
-      return `<div class="origin-line"><div class="origin-row"><input data-plain="ig:${areaKey}:${el.key}:${i}" value="${esc(v||"")}" placeholder="${esc(tip)}"><button class="x" data-plain="igdel:${areaKey}:${el.key}:${i}" title="删除">✕</button></div></div>`;
-    }
-    if(!v) return "";
-    return `<div class="origin-line md">${renderFieldMarkdown(String(v), "ig::"+areaKey+"::"+el.key+"::"+i, ()=> list[i]||"", t=>{ list[i]=t; })}</div>`;
-  }).join("");
-  const add = strategy.isEditable ? `<div class="addrow"><button data-plain="igadd:${areaKey}:${el.key}">＋ ${esc(el.addLabel || "添加")}</button></div>` : "";
-  const html = rows + add;
-  return strategy.addGreyClass ? `<div class="grey">${html}</div>` : html;
-}
-
-const PLAIN_RENDERERS = { text: plainText, hint: plainHint, choices: plainChoices, input: plainInput, track: plainTrack, inputGroup: plainInputGroup };
-
-function renderPlainArea(areaKey, cls){
-  const area = getAreaHeader(areaKey, cls);
-  if(!area || area.type !== "plain") return "";
-  const inner = (area.elements || []).map((el, i) => {
-    el._idx = i;
-    const fn = PLAIN_RENDERERS[el.type];
-    const html = fn ? fn(areaKey, el) : "";
-    return html ? `<div class="plain-el">${html}</div>` : "";
-  }).join("");
-  if(!inner) return "";
-  return `<div class="pb-sec">${renderAreaHeader(areaKey, cls)}${inner}</div>`;
-}
-
-/* ============ moveList 区域模板 ============ */
-function renderMoveListArea(areaKey, cls){
-  const area = getAreaHeader(areaKey, cls);
-  if(!area || area.type !== "moveList") return "";
-  // boundMove：绑定动作未取得时整个区域不出现
-  if(!boundMoveTaken(area)) return "";
-
-  const customMoves = moveListCustomMoves(areaKey);
-  const withCustom = g => ({...g, moves: (g.moves || []).concat(customMoves.filter(m => m.group === g.key))});
-  let inner = "";
-
-  // 模板 groups + 自定义 groups
-  const groups = (area.groups || []).concat(moveListCustomGroups(areaKey));
-  groups.forEach(g => { inner += renderMoveGroup(areaKey, withCustom(g), area); });
-
-  // 无 group 的动作（模板 + 自定义）。所属分组已不存在的动作也归到这里，避免丢失
-  const groupKeys = groups.map(g => g.key);
-  let noGroup = (area.moves || []).concat(customMoves.filter(m => !m.group || !groupKeys.includes(m.group)));
-  // 无分组：没有分组勾选框代表它们，covered 恒为 false
-  if(mode === "view") noGroup = noGroup.filter(mv => moveVisibleInView(areaKey, mv, area, false));
-  inner += noGroup.map(mv => renderMoveCard(areaKey, mv, area, null, false, false)).join("");
-
-  // 全局按钮
-  const globalButtons = (area.buttons || []).filter(btn => btn.position === "global");
-  if(globalButtons.length && mode === "edit"){
-    inner += `<div class="addrow">${globalButtons.map(btn => renderMoveButton(areaKey, btn)).join(" ")}</div>`;
-  }
-
-  if(!inner) return "";
-  return `<div class="pb-sec">${renderAreaHeader(areaKey, cls)}${inner}</div>`;
-}
-
-function renderMoveGroup(areaKey, group, area){
-  const moves = group.moves || [];
-  const locked = groupLocked(group);
-  const gSel = groupSelectable(group, area);
-  const groupChecked = isMoveGroupSelected(areaKey, group);
-
-  // 可见性：带勾选框的条目需已勾选，默认获得的常显
-  let visible = moves;
-  if(mode === "view"){
-    if(gSel && !groupChecked) return "";
-    visible = moves.filter(mv => moveVisibleInView(areaKey, mv, area, gSel));
-  }
-  // 空分组不显示（除非分组自己带勾选行，或编辑模式下有分组内按钮）
-  const inGroupBtns = (area.buttons || []).filter(b => b.position === "inGroup" && (!b.targetGroup || b.targetGroup === group.key));
-  if(!visible.length && !gSel && !(mode === "edit" && inGroupBtns.length)) return "";
-
-  let html = "";
-
-  // 分组标题：统一用 .adv-tier；带勾选框时多一个勾选框与可编辑名
-  if(gSel){
-    const name = esc(getMoveGroupName(areaKey, group));
-    if(mode === "edit"){
-      const delBtn = isCustomGroup(areaKey, group.key)
-        ? `<button class="x" data-movelist-group-del="${areaKey}:${esc(group.key)}" title="删除">✕</button>` : "";
-      html += `<div class="adv-tier sel${locked?" locked":""}"><input type="checkbox" class="chk" data-movelist-group="${areaKey}:${esc(group.key)}"${groupChecked?" checked":""}><input type="text" data-movelist-group-name="${areaKey}:${esc(group.key)}" value="${name}" placeholder="${esc(group.label||"")}">${delBtn}</div>`;
-    } else {
-      html += `<div class="adv-tier sel"><span class="ck-mark on"></span><span>${name}</span></div>`;
-    }
-  } else if(group.label){
-    html += `<div class="adv-tier${locked?" locked":""}">${esc(group.label)}</div>`;
-  }
-  if(group.note) html += `<div class="adv-tier-note">${esc(group.note)}</div>`;
-
-  // gSel 为真时分组勾选框已代表组内动作，组内动作不再各自出勾选框
-  html += visible.map(mv => renderMoveCard(areaKey, mv, area, group, locked, gSel)).join("");
-
-  if(inGroupBtns.length && mode === "edit"){
-    html += `<div class="mv-add">${inGroupBtns.map(b => renderMoveButton(areaKey, b, group.key)).join(" ")}</div>`;
-  }
-
-  return html;
-}
-
-// 分组是否带勾选框：分组自身声明优先，否则取区域的 selectGroups
-function groupSelectable(group, area){
-  if(group.selectable !== undefined) return !!group.selectable;
-  return !!area.selectGroups;
-}
-// 动作是否带勾选框：动作自身声明优先，带 replaces/requires 的动作本身即为选择项，
-// 否则取区域的 selectMoves / viewSelect。
-// covered 表示该动作已被所在分组的勾选框代表（选分组即选它），此时自己不再出勾选框；
-// 反之——无分组、或分组不带勾选框——即使区域只开了 selectGroups 也得自己出一个，
-// 否则这个动作既选不上也排不掉，等于绕过了选择机制。
-function moveSelectable(move, area, covered){
-  if(move.selectable !== undefined) return !!move.selectable;
-  if(reqList(move).length || repList(move).length) return true;
-  if(area.selectMoves || area.viewSelect) return true;
-  return !!area.selectGroups && !covered;
-}
-// viewSelect：勾选框在查看模式下也可用，且未勾选的条目置灰而非隐藏
-function viewSelectable(area){
-  return !!area.viewSelect;
-}
-// 单个动作是否算「已取得」：自己有勾选框就看自己，被分组勾选框代表就看分组，
-// 两者都没有即默认获得
-function moveTaken(areaKey, area, move, covered, group){
-  if(moveSelectable(move, area, covered)) return isMoveSelected(areaKey, move);
-  if(covered) return isMoveGroupSelected(areaKey, group);
-  return true;
-}
-// 某区域里有没有已取得的同名动作（需要分组上下文，不能用展平后的列表）
-function areaMoveTaken(areaKey, area, name){
-  const custom = moveListCustomMoves(areaKey);
-  const groups = (area.groups || []).concat(moveListCustomGroups(areaKey));
-  for(const g of groups){
-    const gSel = groupSelectable(g, area);
-    const moves = (g.moves || []).concat(custom.filter(m => m.group === g.key));
-    for(const mv of moves){
-      if(mv.name === name && moveTaken(areaKey, area, mv, gSel, g)) return true;
-    }
-  }
-  const groupKeys = groups.map(g => g.key);
-  const noGroup = (area.moves || []).concat(custom.filter(m => !m.group || !groupKeys.includes(m.group)));
-  for(const mv of noGroup){
-    if(mv.name === name && moveTaken(areaKey, area, mv, false, null)) return true;
-  }
-  return false;
-}
-// boundMove：该区域绑定的动作是否已在任何 moveList 区域里取得
-function boundMoveTaken(area){
-  const name = area.boundMove;
-  if(!name) return true;
-  const cls = getClass(char.classId);
-  if(!cls) return false;
-  for(const areaKey of Object.keys(AREAS)){
-    const a = getAreaHeader(areaKey, cls);
-    if(!a || a.type !== "moveList") continue;
-    if(areaMoveTaken(areaKey, a, name)) return true;
-  }
-  return false;
-}
-
-// minLevel / maxLevel 对照的是 charInfo 里的等级字段。
-// 字段名由规则自定，默认按 level 查（id 或 label 都行），
-// 也可以用 group.levelField 指定别的字段。
-function groupLevel(group){
-  const key = group.levelField || "level";
-  const v = fieldValueByKey(key, headerFor(getClass(char.classId)));
-  return v === null ? null : v;
-}
-function groupLocked(group){
-  if(group.minLevel === undefined && group.maxLevel === undefined) return false;
-  const lvl = groupLevel(group);
-  // 规则没声明对应字段时不锁，否则整组动作会凭空消失
-  if(lvl === null) return false;
-  if(group.minLevel !== undefined && lvl < group.minLevel) return true;
-  if(group.maxLevel !== undefined && lvl > group.maxLevel) return true;
-  return false;
-}
-
-// 查看模式下该动作是否出现：viewSelect 区域一律显示（未勾选置灰），
-// 其余区域里带勾选框的需已勾选
-function moveVisibleInView(areaKey, move, area, covered){
-  if(viewSelectable(area)) return true;
-  return !moveSelectable(move, area, covered) || isMoveSelected(areaKey, move);
-}
-
-function renderMoveCard(areaKey, move, area, group, locked, covered){
-  return mode === "edit"
-    ? mvCard(areaKey, move, area, group, locked, covered)
-    : mvViewCard(areaKey, move, area, group, covered);
-}
-
-function mvCard(areaKey, move, area, group, locked, covered){
-  const key = moveKey(areaKey, move);
-  const selectable = moveSelectable(move, area, covered);
-  const checked = isMoveSelected(areaKey, move);
-  // requires 未满足或所在分层锁定时禁用（requires 按动作名引用）
-  const chosenNames = selectedMoveNames(areaKey);
-  const unmet = reqList(move).some(r => !chosenNames.includes(r));
-  const disabled = locked || unmet;
-
-  const req = reqList(move).map(r => `<span class="req">需:${esc(r)}</span>`).join("");
-  const rep = repList(move).map(r => `<span class="req">替:${esc(r)}</span>`).join("");
-
-  const box = selectable
-    ? `<input type="checkbox" class="chk" data-movelist-toggle="${areaKey}:${esc(moveSelKey(move))}"${checked?" checked":""}${disabled?" disabled":""}>`
-    : "";
-  const delBtn = move.id ? `<button class="del" data-movelist-del="${esc(key)}" title="删除">✕</button>` : "";
-  // viewSelect 区域里未勾选的条目置灰
-  const off = (selectable && viewSelectable(area) && !checked) ? " spell-off" : "";
-
-  const header = `<div class="mv-h">${box}<div class="mv-n"><input data-movelist-name="${esc(key)}" value="${esc(moveName(areaKey, move))}">${req}${rep}</div>${delBtn}</div>`;
-  const textHtml = `<div class="mv-t"><textarea data-movelist-text="${esc(key)}">${esc(moveText(areaKey, move))}</textarea></div>`;
-
-  return `<div class="mv${disabled?" disabled":""}${off}"${moveBarStyle(area, group, move)}>${header}${textHtml}</div>`;
-}
-
-function mvViewCard(areaKey, move, area, group, covered){
-  const selectable = moveSelectable(move, area, covered);
-  const checked = isMoveSelected(areaKey, move);
-  // viewSelect：查看模式仍给出可点的勾选框，未勾选的置灰
-  if(selectable && viewSelectable(area)){
-    const off = checked ? "" : " spell-off";
-    return `<div class="mv${off}"${moveBarStyle(area, group, move)}><div class="mv-h"><input type="checkbox" class="chk" data-movelist-toggle="${areaKey}:${esc(moveSelKey(move))}"${checked?" checked":""}><div class="mv-n">${inlineMarkdown(moveName(areaKey, move))}</div></div><div class="mv-t">${renderMoveText(areaKey, move)}</div></div>`;
-  }
-  // 不带勾选框的动作不显示勾选标记
-  const markHtml = selectable ? `<span class="ck-mark on"></span>` : "";
-  return `<div class="mv"${moveBarStyle(area, group, move)}><div class="mv-h">${markHtml}<div class="mv-n">${inlineMarkdown(moveName(areaKey, move))}</div></div><div class="mv-t">${renderMoveText(areaKey, move)}</div></div>`;
-}
-
-// 名称与正文：内置条目也可编辑，覆盖值按 区域::id或原名 存入角色数据
-function moveEditKey(areaKey, move){ return `${areaKey}::${move.id || move.name}`; }
-function moveName(areaKey, move){
-  const k = moveEditKey(areaKey, move);
-  const v = char.moveListNames && char.moveListNames[k];
-  return v !== undefined ? v : (move.name || "");
-}
-function moveText(areaKey, move){
-  const k = moveEditKey(areaKey, move);
-  const v = char.moveListTexts && char.moveListTexts[k];
-  return v !== undefined ? v : (move.text || "");
-}
-// 查看模式正文：支持 [ ] 勾选框
-function renderMoveText(areaKey, move){
-  const k = moveEditKey(areaKey, move);
-  return renderFieldMarkdown(moveText(areaKey, move), "movelist::"+k,
-    () => moveText(areaKey, move),
-    t => { if(!char.moveListTexts) char.moveListTexts = {}; char.moveListTexts[k] = t; });
-}
-
-function renderMoveButton(areaKey, btn, groupKey){
-  const action = `${areaKey}:${btn.action}:${btn.targetGroup || groupKey || ""}`;
-  return `<button data-movelist-action="${esc(action)}">＋ ${esc(btn.label)}</button>`;
-}
-
-// moveList 辅助函数
-function moveKey(areaKey, move){
-  if(move.id) return `${areaKey}:${move.id}`;
-  return `${areaKey}:${move.name}`;
-}
-
-function isCustomGroup(areaKey, groupKey){
-  return moveListCustomGroups(areaKey).some(g => g.key === groupKey);
-}
-
-// moveList 选中状态：统一存储在 char.moveListSelections[areaKey]
-function moveListSelections(areaKey){
-  if(!char.moveListSelections) char.moveListSelections = {};
-  if(!char.moveListSelections[areaKey]) char.moveListSelections[areaKey] = [];
-  return char.moveListSelections[areaKey];
-}
-
-// 选中状态的键：自定义动作用它自带的 id（天然唯一），内置动作用动作名
-// （replaces / requires 都按动作名引用，内置动作必须保持名字作键）
-function moveSelKey(move){ return move.id || move.name; }
-
-function isMoveSelected(areaKey, move){
-  return moveListSelections(areaKey).includes(moveSelKey(move));
-}
-
-// 某区域已勾选动作的名字（requires / replaces / boundMove 都按名字引用）
-function selectedMoveNames(areaKey){
-  const sel = moveListSelections(areaKey);
-  return collectMovesInArea(areaKey).filter(m => sel.includes(moveSelKey(m))).map(m => m.name);
-}
-
-function isMoveGroupSelected(areaKey, group){
-  return moveListSelections(areaKey).includes(group.key);
-}
-
-function getMoveGroupName(areaKey, group){
-  if(!char.moveListGroupNames) char.moveListGroupNames = {};
-  const key = `${areaKey}::${group.key}`;
-  return char.moveListGroupNames[key] !== undefined ? char.moveListGroupNames[key] : (group.label || "");
-}
-
-
-function renderRightStat(stat, cls) {
-  // char 值优先，0/空则回退到公式默认值
-  const cur = char.fields[stat.key];
-  const val = cur || defaultStatValue(stat.key, cls);
-
-  let html = `${esc(stat.label)} `;
-
-  if (stat.type === "display") {
-    html += `<b>${esc(val)}</b>`;
-  } else if (mode === "edit") {
-    const type = stat.type === "number" ? "number" : "text";
-    html += `<input type="${type}" data-field="field:${esc(stat.key)}" value="${esc(val)}"${boundsAttr(stat)}>`;
-  } else {
-    html += `<b>${esc(val)}</b>`;
-  }
-
-  if (stat.formula) html += ` <span class="faint">${formulaHint(stat.formula, stat.key)}</span>`;
-
-  return html;
-}
-
+// ===== render_header.js =====
+/* ============ 页首、工具栏与面板渲染 ============ */
 function renderClassSelect(){
-  const el=$id("classSelect");
+  const char = activeChar();
+  const el = $id("classSelect");
   el.innerHTML = [`<option value="">—— 选择${esc(getClassLabel())} ——</option>`]
-    .concat(mergedClasses().map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`)).join("");
-  el.value=char.classId||"";
+    .concat(mergedClasses().map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`)).join("");
+  el.value = (char && char.classId) || "";
 }
 
 function renderCharSelect(){
   const el = $id("charSelect");
   if(!el) return;
-  el.innerHTML = roster.map(r =>
-    `<option value="${esc(r.id)}"${r.id === activeId ? " selected" : ""}>${esc(rosterLabel(r))}</option>`
+  el.innerHTML = STATE.roster.map(r =>
+    `<option value="${esc(r.id)}"${r.id === STATE.activeId ? " selected" : ""}>${esc(rosterLabel(r))}</option>`
   ).join("");
 }
 
 function renderRosterPanel(){
   const list = $id("rosterList");
   if(!list) return;
-  if(!roster.length){
+  if(!STATE.roster.length){
     list.innerHTML = '<div class="hint">（空）尚无角色。</div>';
     return;
   }
-  list.innerHTML = roster.map(r => {
+  list.innerHTML = STATE.roster.map(r => {
     const cls = getClass(r.char.classId);
     const clsName = cls ? cls.name : "";
-    const cur = r.id === activeId;
+    const cur = r.id === STATE.activeId;
     return `<div class="rule-layer roster-item${cur ? " current" : ""}" data-roster-switch="${esc(r.id)}" title="点击空白处切换到该角色">
       <span class="roster-left">
         <span class="roster-name-wrap">
@@ -1667,15 +1360,26 @@ function autosizeRosterName(inp){
 }
 function autosizeRosterNames(){ $qa(".roster-name").forEach(autosizeRosterName); }
 
+function autosize(ta){ ta.style.height = "auto"; ta.style.height = (ta.scrollHeight + 2) + "px"; }
+function autosizeAll(){ $qa("textarea").forEach(autosize); }
+function autosizeBlank(inp){
+  const sizer = inp.parentNode.querySelector(".blank-sizer");
+  if(!sizer) return;
+  sizer.textContent = inp.value || inp.placeholder || "＿";
+  inp.style.width = (sizer.offsetWidth + 2) + "px";
+}
+function autosizeBlanks(){ $qa("input.blank").forEach(autosizeBlank); }
+
 function renderPlaybook(){
-  const root=$id("playbook");
-  boxReg = {};
-  const cls=getClass(char.classId);
-  const btnMode=$id("btnMode");
-  btnMode.textContent = mode==="edit" ? "👁 查看模式" : "✏️ 编辑模式";
-  btnMode.classList.toggle("view", mode==="view");
-  if(!cls){ root.innerHTML=`<div class="empty">↑ 在左上角选择一个${esc(getClassLabel())}开始车卡</div>`; return; }
-  const layout = resolveAreaLayout((cls && isObj(cls.areaLayout)) ? cls.areaLayout : META.areaLayout, cls);
+  const char = activeChar();
+  const root = $id("playbook");
+  STATE.boxReg = {};
+  const cls = getClass(char.classId);
+  const btnMode = $id("btnMode");
+  btnMode.textContent = STATE.mode === "edit" ? "👁 查看模式" : "✏️ 编辑模式";
+  btnMode.classList.toggle("view", STATE.mode === "view");
+  if(!cls){ root.innerHTML = `<div class="empty">↑ 在左上角选择一个${esc(getClassLabel())}开始车卡</div>`; return; }
+  const layout = resolveAreaLayout((cls && isObj(cls.areaLayout)) ? cls.areaLayout : RULES.meta.areaLayout, cls);
   const col = keys => keys.map(k => renderArea(k, cls)).join("");
   root.innerHTML =
     renderHeader(cls) +
@@ -1687,27 +1391,13 @@ function renderPlaybook(){
   autosizeBlanks();
 }
 
-// 区域路由：根据 type 字段选择渲染器
-function renderArea(areaKey, cls){
-  const area = getAreaHeader(areaKey, cls);
-  const fn = area && AREA_RENDERERS[area.type];
-  return fn ? fn(areaKey, cls) : "";
-}
-const AREA_RENDERERS = {
-  plain: renderPlainArea,
-  moveList: renderMoveListArea,
-  fillbox: renderFillboxArea,
-};
-
-/* ============ 页首：charInfo / stats / metrics ============ */
-// 页首布局固定（不参与 areaLayout），但三个区块的内容全由 header 声明
 function renderHeader(cls){
   const header = headerFor(cls);
   const intro = cls.intro
-    ? `<div class="pb-intro${introCollapsed ? " collapsed" : ""}">${markdownToHtml(cls.intro)}</div>`
+    ? `<div class="pb-intro${STATE.introCollapsed ? " collapsed" : ""}">${markdownToHtml(cls.intro)}</div>`
     : "";
   const toggle = cls.intro
-    ? `<button type="button" class="intro-toggle" data-intro-toggle title="${introCollapsed ? "展开简介" : "折叠简介"}">${introCollapsed ? "▸" : "▾"}</button>`
+    ? `<button type="button" class="intro-toggle" data-intro-toggle title="${STATE.introCollapsed ? "展开简介" : "折叠简介"}">${STATE.introCollapsed ? "▸" : "▾"}</button>`
     : "";
   return `<div class="pb-head">
     <div class="pb-class">${esc(cls.name)}${toggle}</div>
@@ -1720,15 +1410,14 @@ function renderHeader(cls){
   </div>`;
 }
 
-// 字段是否可改：编辑模式一律可改，查看模式只认 view:"editable"
-function fieldEditable(f){ return mode === "edit" || f.view === "editable"; }
+function fieldEditable(f){ return STATE.mode === "edit" || f.view === "editable"; }
 
 function renderCharInfo(header){
+  const char = activeChar();
   if(!header.charInfo.length) return "";
   const items = header.charInfo.map(f => {
     const raw = char.fields[f.id];
-    const val = raw === undefined || raw === "" ? fieldSeed(f) : raw;
-    // flex 是基准宽的倍数：写 2 就是两倍宽，不写即一倍
+    const val = raw === null ? null : (raw === undefined ? fieldSeed(f) : raw);
     const n = parseFloat(f.flex);
     const w = (n > 0 && f.type !== "track")
       ? ` style="width:calc(var(--info-w) * ${n})"` : "";
@@ -1738,43 +1427,39 @@ function renderCharInfo(header){
   return `<div class="pb-info">${items}</div>`;
 }
 
-// 带步进箭头的数字框。target 形如 "field:xp" 或 "stat:STR"。
-// 等级、XP、护甲这类值多是 ±1 变化，点箭头比重填一遍方便。
-function numberControl(f, val, target){
+function numberControl(f, val, scope, key){
   const btn = (dir, label) =>
-    `<button type="button" data-field-step="${esc(target)}:${dir}" title="${dir > 0 ? "+1" : "-1"}">${label}</button>`;
+    `<button type="button" data-field-step="${dir}" data-field-scope="${esc(scope)}" data-field-key="${esc(key)}" title="${dir > 0 ? "+1" : "-1"}">${label}</button>`;
   return `<span class="num-wrap">`
-    + `<input type="number" data-field="${esc(target)}" value="${esc(val)}"${numBounds(f)}>`
+    + `<input type="number" data-field-scope="${esc(scope)}" data-field-key="${esc(key)}" value="${esc(val == null ? "" : val)}"${numBounds(f)}>`
     + `<span class="num-step">${btn(1, "▲")}${btn(-1, "▼")}</span></span>`;
 }
 
-// charInfo 与 metrics 共用的字段控件：text / number / select / track
 function renderFieldControl(f, val){
   if(f.type === "track") return renderFieldTrack(f, val);
-  if(!fieldEditable(f)) return `<span class="v">${esc(val === "" ? "—" : val)}</span>`;
+  if(!fieldEditable(f)) return `<span class="v">${esc(!isFilled(val) ? "—" : val)}</span>`;
 
-  const bind = `data-field="field:${esc(f.id)}"`;
+  const bind = `data-field-scope="field" data-field-key="${esc(f.id)}"`;
   if(f.type === "number"){
-    return numberControl(f, val, `field:${f.id}`);
+    return numberControl(f, val, "field", f.id);
   }
   if(f.type === "select"){
-    // 下拉只提供候选，输入框照旧可以填任意值
     const opts = (f.options || []).map(o =>
       `<button type="button" class="sel-opt" data-field-pick="${esc(f.id)}" data-val="${esc(o)}">${esc(o)}</button>`).join("");
     return `<span class="sel-wrap">`
-      + `<input ${bind} value="${esc(val)}" placeholder="${esc(f.tip || "")}">`
+      + `<input ${bind} value="${esc(val == null ? "" : val)}" placeholder="${esc(f.tip || "")}">`
       + `<button type="button" class="sel-caret" data-field-menu="${esc(f.id)}" title="选择">▼</button>`
       + `<span class="sel-menu hidden">${opts}</span></span>`;
   }
-  return `<input ${bind} value="${esc(val)}" placeholder="${esc(f.tip || "")}">`;
+  return `<input ${bind} value="${esc(val == null ? "" : val)}" placeholder="${esc(f.tip || "")}">`;
 }
 
 function renderFieldTrack(f, val){
   const slots = Math.max(0, parseInt(f.slots, 10) || 0);
   if(!slots) return "";
   const dis = fieldEditable(f) ? "" : " disabled";
-  const cells = Array.from({length:slots}, (_, i) =>
-    `<button type="button" class="trc${i < (val||0) ? " on" : ""}" data-field-track="${esc(f.id)}:${i}"${dis}></button>`).join("");
+  const cells = Array.from({length: slots}, (_, i) =>
+    `<button type="button" class="trc${i < (val || 0) ? " on" : ""}" data-field-track="${esc(f.id)}" data-idx="${i}"${dis}></button>`).join("");
   return `<div class="track">${cells}</div>`;
 }
 
@@ -1783,7 +1468,6 @@ function renderStatsBlock(header){
   if(!cfg.items.length) return "<div></div>";
   const prompt = cfg.prompt ? `<div class="stat-prompt">${esc(cfg.prompt)}</div>` : "";
   const cards = cfg.items.map(item => renderStatCard(item, header)).join("");
-  // 没有 boundStat 的标记不归属任何属性，另起一行横排，超宽自动换行
   const loose = cfg.flags.filter(c => c.boundStat === undefined)
     .map(c => renderFlagBtn(c)).join("");
   const looseHtml = loose ? `<div class="loose-flags">${loose}</div>` : "";
@@ -1793,26 +1477,21 @@ function renderStatsBlock(header){
 function renderStatCard(item, header){
   const value = statValue(item.id, header);
   const em = fmtMod(effModOf(item, header));
-  // score 类属性数值与调整值分两行；modifier 类属性本身就是调整值，只有一行
   const isMod = item.type !== "score";
-  // modPenalty 生效（调整值被扣减）时，被减数字标深红
-  const penalized = statePenalty(item, header) > 0 ? " penalized" : "";
-  // colorRep 生效时，整个属性的字体颜色被覆盖为标记声明的颜色
-  const repColor = repColorFor(item, header);
+  const penalized = (value !== null && statePenalty(item, header) > 0) ? " penalized" : "";
+  const repColor = safeCssColor(repColorFor(item, header));
   const rep = repColor ? " rep" : "";
-  const repStyle = repColor ? ` style="--rep-color:${esc(repColor)}"` : "";
-  const val = mode === "edit"
-    ? numberControl(item, value, `stat:${item.id}`)
-    : `<div class="v${isMod ? penalized : ""}"${isMod ? ` data-mod="${esc(item.id)}"` : ""}>${isMod ? em : esc(value)}</div>`;
+  const repStyle = repColor ? ` style="--rep-color:${repColor}"` : "";
+  const val = STATE.mode === "edit"
+    ? numberControl(item, value, "stat", item.id)
+    : `<div class="v${isMod ? penalized : ""}"${isMod ? ` data-mod="${esc(item.id)}"` : ""}>${isMod ? em : esc(value === null ? "—" : value)}</div>`;
   const modRow = isMod ? "" : `<div class="m${penalized}" data-mod="${esc(item.id)}">${em}</div>`;
   const flags = boundFlags(item, header).map(c => renderFlagBtn(c)).join("");
   return `<div class="stat-card${rep}"${repStyle}><div class="n">${esc(item.label || item.id)}</div>${val}${modRow}${flags}</div>`;
 }
 
-// 标记按钮：点一次进下一档，到顶回 0。
-// 默认用画出来的圆表示档位（0 空心 → 满档实心），
-// 规则显式写了 symbols 时改用字符——那种场合多半不是渐进语义。
 function renderFlagBtn(c){
+  const char = activeChar();
   const st = char.states[c.id] || 0;
   const n = stateCount(c);
   const syms = Array.isArray(c.symbols) && c.symbols.length >= n ? c.symbols : null;
@@ -1832,8 +1511,6 @@ function renderMetricsBlock(header){
   return `<div class="metrics-grid" style="grid-template-columns:repeat(${esc(cfg.columns)},minmax(var(--metric-w),max-content))">${fields}</div>`;
 }
 
-// 与 charInfo 的区别：空值回退到公式或 default 算出的默认值，
-// 这样职业给了 hpMax 公式、角色还没填时也显示算好的数
 function renderMetricControl(f){
   return renderFieldControl(f, shownFieldValue(f, f.id));
 }
@@ -1841,94 +1518,714 @@ function renderMetricControl(f){
 function formulaHint(txt, setter){
   if(!txt) return "";
   const body = esc(txt);
-  if(setter && mode==="edit"){
+  if(setter && STATE.mode === "edit"){
     return `<span class="formula-hint">（<button type="button" class="formula-link" data-setformula="${esc(setter)}" title="设为默认值">${body}</button>）</span>`;
   }
   return `<span class="formula-hint">（${body}）</span>`;
 }
 
+function renderRulesPanel(){
+  const list = $id("rulesList");
+  if(!list) return;
+  if(!STATE.ruleStack.length){
+    list.innerHTML = '<div class="hint">（空）尚无规则，请点「📥 导入规则」导入底层规则。</div>';
+  } else {
+    list.innerHTML = STATE.ruleStack.map((layer, i) => ({layer, i})).reverse().map(({layer, i}) =>
+      `<div class="rule-layer"><span class="rule-layer-name">${esc(layer.name)}</span>${i === 0 ? '<span class="rule-tag">底层</span>' : ''}<button class="x" data-rule-reload="${i}" title="重新加载该层">⟳</button><button class="x" data-rule-del="${i}" title="撤销该层">✕</button></div>`
+    ).join("");
+  }
+}
+
+function renderNoRules(){
+  $id("playbook").innerHTML = '<div class="empty">⚠️ 未加载规则<br><br>请点「📥 导入规则」导入第一份规则 JSON（底层，需包含 classes）。之后可继续导入规则包叠加。</div>';
+  const sel = $id("classSelect");
+  if(sel) sel.innerHTML = `<option value="">—— 选择${esc(getClassLabel())} ——</option>`;
+  renderCharSelect();
+  renderRef();
+  renderRulesPanel();
+  renderRosterPanel();
+}
+
+// ===== render_areas.js =====
+/* ============ 区域渲染（plain / moveList / fillbox）与 moveList 操作 ============ */
+function renderAreaHeader(areaKey, cls, extraRight){
+  const area = getAreaHeader(areaKey, cls);
+  if(!area.title) return "";
+
+  let leftSide = esc(area.title);
+  if(area.note) leftSide += ` <small>${esc(area.note)}</small>`;
+
+  const right = (area.rightStats || []).map(s => renderRightStat(s, cls));
+  if(extraRight) right.push(extraRight);
+  const rightSide = right.length ? `<span class="h3r">${right.join(" ")}</span>` : "";
+
+  return `<h3><span>${leftSide}</span>${rightSide}</h3>`;
+}
+
+function renderRightStat(stat, cls){
+  const char = activeChar();
+  const cur = char.fields[stat.key];
+  let val;
+  if(cur === null) val = null;
+  else if(isFilled(cur)) val = cur;
+  else val = defaultStatValue(stat.key, cls);
+
+  let html = `${esc(stat.label)} `;
+
+  if(stat.type === "display"){
+    html += `<b>${esc(!isFilled(val) ? "—" : val)}</b>`;
+  } else if(STATE.mode === "edit"){
+    const type = stat.type === "number" ? "number" : "text";
+    html += `<input type="${type}" data-field-scope="field" data-field-key="${esc(stat.key)}" value="${esc(val == null ? "" : val)}"${boundsAttr(stat)}>`;
+  } else {
+    html += `<b>${esc(!isFilled(val) ? "—" : val)}</b>`;
+  }
+
+  if(stat.formula) html += ` <span class="faint">${formulaHint(stat.formula, stat.key)}</span>`;
+
+  return html;
+}
+
+/* ============ Plain 区域模板 ============ */
+function plainGet(areaKey, key, dflt){
+  const char = activeChar();
+  const a = char.areaData && char.areaData[areaKey];
+  const v = a ? a[key] : undefined;
+  return v === undefined ? dflt : v;
+}
+function plainSet(areaKey, key, val){
+  const char = activeChar();
+  if(!char.areaData) char.areaData = {};
+  if(!char.areaData[areaKey]) char.areaData[areaKey] = {};
+  char.areaData[areaKey][key] = val;
+}
+function getPlainRenderStrategy(el){
+  const viewMode = (STATE.mode === "edit") ? "editable" : (el.view || "readonly");
+  return {
+    shouldRender: viewMode !== "hide",
+    isEditable: viewMode === "editable",
+    addGreyClass: viewMode === "grey",
+    hideUnselected: viewMode === "hideUnselect",
+    greyUnselected: viewMode === "greyUnselect"
+  };
+}
+
+function plainText(areaKey, el, idx){
+  const strategy = getPlainRenderStrategy(el);
+  if(!strategy.shouldRender) return "";
+
+  const stateKey = el.key || ("_text" + idx);
+  const boxKey = "plain::" + areaKey + "::" + stateKey;
+  const raw = plainGet(areaKey, stateKey, el.value || "");
+  const pb = protectBlanks(raw);
+  const content = pb.restore(renderFieldMarkdown(
+    pb.text,
+    boxKey,
+    () => plainGet(areaKey, stateKey, el.value || ""),
+    t => plainSet(areaKey, stateKey, t)
+  ), areaKey, strategy.isEditable);
+
+  const wrapped = `<div class="md">${content}</div>`;
+  return strategy.addGreyClass ? `<div class="grey">${wrapped}</div>` : wrapped;
+}
+
+function plainHint(areaKey, el){
+  const strategy = getPlainRenderStrategy(el);
+  if(!strategy.isEditable) return "";
+  return `<div class="hint md">${markdownToHtml(el.value || "")}</div>`;
+}
+
+function plainChoices(areaKey, el){
+  const strategy = getPlainRenderStrategy(el);
+  if(!strategy.shouldRender) return "";
+
+  const selected = plainGet(areaKey, el.key, []);
+  const options = el.value || [];
+
+  let visible = options;
+  if(!strategy.isEditable && strategy.hideUnselected){
+    visible = options.filter(o => selected.includes(o));
+    if(!visible.length) return "";
+  }
+
+  const useLineLayout = el.layout !== "break";
+  const bind = `data-plain-op="choice" data-area-key="${esc(areaKey)}" data-key="${esc(el.key)}"`;
+
+  const boxes = visible.map(o => {
+    const checked = selected.includes(o);
+    const dis = strategy.isEditable ? "" : " disabled";
+    const itemGrey = (strategy.greyUnselected && !checked) ? " grey" : "";
+    if(useLineLayout){
+      return `<label class="${itemGrey}" style="display:inline-flex;align-items:center;gap:4px;font-size:12.5px"><input type="checkbox" class="chk" value="${esc(o)}" ${bind}${checked ? " checked" : ""}${dis}> ${renderInline(o, areaKey, strategy.isEditable)}</label>`;
+    }
+    return `<div class="opt${itemGrey}"><label class="optt"><input type="checkbox" class="chk" value="${esc(o)}" ${bind}${checked ? " checked" : ""}${dis}> ${renderInline(o, areaKey, strategy.isEditable)}</label></div>`;
+  }).join("");
+
+  if(!el.label){
+    const html = useLineLayout ? `<div class="addrow" style="margin-top:0">${boxes}</div>` : boxes;
+    return strategy.addGreyClass ? `<div class="grey">${html}</div>` : html;
+  }
+
+  if(useLineLayout){
+    const content = `<div class="choices-line"><b style="white-space:nowrap">${renderInline(el.label, areaKey, strategy.isEditable)}：</b><div class="choices-line-items">${boxes}</div></div>`;
+    return strategy.addGreyClass ? `<div class="grey">${content}</div>` : content;
+  } else {
+    const content = `<div class="choices-break"><b class="choices-label">${renderInline(el.label, areaKey, strategy.isEditable)}：</b><div>${boxes}</div></div>`;
+    return strategy.addGreyClass ? `<div class="grey">${content}</div>` : content;
+  }
+}
+
+function plainInput(areaKey, el){
+  const strategy = getPlainRenderStrategy(el);
+  if(!strategy.shouldRender) return "";
+
+  const value = plainGet(areaKey, el.key, el.prefix || "");
+  const lab = el.label ? `<b>${renderInline(el.label, areaKey, strategy.isEditable)}</b>：` : "";
+
+  if(strategy.isEditable){
+    const hintHtml = el.hint ? `<div class="origin-hint">${esc(el.hint)}</div>` : "";
+    return `<div class="origin-line"><div class="origin-row">${lab}<input data-plain-op="input" data-area-key="${esc(areaKey)}" data-key="${esc(el.key)}" value="${esc(value)}" placeholder="${esc(el.tip || "")}"></div>${hintHtml}</div>`;
+  } else {
+    if(!value) return "";
+    const html = `<div class="origin-line">${lab}${esc(value)}</div>`;
+    return strategy.addGreyClass ? html.replace(/^<div/, '<div class="grey"') : html;
+  }
+}
+
+function plainTrack(areaKey, el){
+  const strategy = getPlainRenderStrategy(el);
+  if(!strategy.shouldRender) return "";
+  const dis = strategy.isEditable ? "" : " disabled";
+  const segs = el.value || [];
+
+  const labelIdx = [];
+  let acc = 0, zeroIndex = -1;
+  for(const item of segs){
+    if(item.label !== undefined){
+      labelIdx.push(acc);
+      if(item.zero && zeroIndex < 0) zeroIndex = acc;
+    } else if(item.slots !== undefined) acc += item.slots;
+  }
+  const hasZero = zeroIndex >= 0;
+  if(!hasZero) zeroIndex = labelIdx.length ? labelIdx[0] : 0;
+
+  const dual = el.dual === true && hasZero;
+  const raw = plainGet(areaKey, el.key, 0);
+  const o = dual ? (raw && typeof raw === "object" ? raw : {}) : null;
+  const leftFill = dual ? (o.left || 0) : (raw < 0 ? -raw : 0);
+  const rightFill = dual ? (o.right || 0) : (raw > 0 ? raw : 0);
+
+  const firstAtLeast = x => { for(let i = 0; i < labelIdx.length; i++) if(labelIdx[i] >= x) return i; return -1; };
+  const lastAtMost = x => { for(let i = labelIdx.length - 1; i >= 0; i--) if(labelIdx[i] <= x) return i; return -1; };
+  const hl = new Set();
+  if(el.highlight === "all") labelIdx.forEach((_, i) => hl.add(i));
+  else if(dual){
+    const li = firstAtLeast(zeroIndex - leftFill), ri = lastAtMost(zeroIndex + rightFill);
+    if(labelIdx[li] === zeroIndex && labelIdx[ri] === zeroIndex) hl.add(li);
+    else { if(labelIdx[li] !== zeroIndex) hl.add(li); if(labelIdx[ri] !== zeroIndex) hl.add(ri); }
+  } else {
+    const cur = raw >= 0 ? lastAtMost(zeroIndex + raw) : firstAtLeast(zeroIndex + raw);
+    if(cur >= 0) hl.add(cur);
+  }
+
+  const slotOn = gi => (gi >= zeroIndex - leftFill && gi < zeroIndex) || (gi >= zeroIndex && gi < zeroIndex + rightFill);
+  let gi = 0, li = 0, html = "";
+  for(const item of segs){
+    if(item.label !== undefined){
+      html += `<span class="trl${hl.has(li) ? " on" : ""}">${renderInline(item.label, areaKey, strategy.isEditable)}</span>`;
+      li++;
+    } else if(item.slots !== undefined){
+      for(let i = 0; i < item.slots; i++){
+        html += `<button type="button" class="trc${slotOn(gi) ? " on" : ""}" data-plain-op="track" data-area-key="${esc(areaKey)}" data-key="${esc(el.key)}" data-gi="${gi}" data-zero="${zeroIndex}" data-dual="${dual ? 1 : 0}"${dis}></button>`;
+        gi++;
+      }
+    }
+  }
+
+  const trackHtml = `<div class="track">${html}</div>`;
+  if(!el.label) return strategy.addGreyClass ? `<div class="grey">${trackHtml}</div>` : trackHtml;
+  const content = `<div style="display:flex;align-items:center"><b style="white-space:nowrap">${renderInline(el.label, areaKey, strategy.isEditable)}：</b>${trackHtml}</div>`;
+  return strategy.addGreyClass ? `<div class="grey">${content}</div>` : content;
+}
+
+function plainInputGroup(areaKey, el){
+  const strategy = getPlainRenderStrategy(el);
+  if(!strategy.shouldRender) return "";
+  let list = plainGet(areaKey, el.key, undefined);
+  if(list === undefined){
+    list = (el.value || []).slice();
+    plainSet(areaKey, el.key, list);
+  }
+  if(!Array.isArray(list)) list = [];
+  const tip = el.tip || el.addLabel || "";
+  const rows = list.map((v, i) => {
+    if(strategy.isEditable){
+      return `<div class="origin-line"><div class="origin-row"><input data-plain-op="ig" data-area-key="${esc(areaKey)}" data-key="${esc(el.key)}" data-idx="${i}" value="${esc(v || "")}" placeholder="${esc(tip)}"><button class="x" data-plain-op="igdel" data-area-key="${esc(areaKey)}" data-key="${esc(el.key)}" data-idx="${i}" title="删除">✕</button></div></div>`;
+    }
+    if(!v) return "";
+    return `<div class="origin-line md">${renderFieldMarkdown(String(v), "ig::" + areaKey + "::" + el.key + "::" + i, () => list[i] || "", t => { list[i] = t; })}</div>`;
+  }).join("");
+  const add = strategy.isEditable ? `<div class="addrow"><button data-plain-op="igadd" data-area-key="${esc(areaKey)}" data-key="${esc(el.key)}">＋ ${esc(el.addLabel || "添加")}</button></div>` : "";
+  const html = rows + add;
+  return strategy.addGreyClass ? `<div class="grey">${html}</div>` : html;
+}
+
+const PLAIN_RENDERERS = { text: plainText, hint: plainHint, choices: plainChoices, input: plainInput, track: plainTrack, inputGroup: plainInputGroup };
+
+function renderPlainArea(areaKey, cls){
+  const area = getAreaHeader(areaKey, cls);
+  if(!area || area.type !== "plain") return "";
+  const inner = (area.elements || []).map((el, i) => {
+    const fn = PLAIN_RENDERERS[el.type];
+    const html = fn ? fn(areaKey, el, i) : "";
+    return html ? `<div class="plain-el">${html}</div>` : "";
+  }).join("");
+  if(!inner) return "";
+  return `<div class="pb-sec">${renderAreaHeader(areaKey, cls)}${inner}</div>`;
+}
+
+/* ============ moveList 区域模板 ============ */
+function renderMoveListArea(areaKey, cls){
+  const area = getAreaHeader(areaKey, cls);
+  if(!area || area.type !== "moveList") return "";
+  if(!boundMoveTaken(area)) return "";
+
+  const customMoves = moveListCustomMoves(areaKey);
+  const withCustom = g => ({...g, moves: (g.moves || []).concat(customMoves.filter(m => m.group === g.key))});
+  const chosenNames = STATE.mode === "edit" ? selectedMoveNames(areaKey) : null;
+  let inner = "";
+
+  const groups = (area.groups || []).concat(moveListCustomGroups(areaKey));
+  groups.forEach(g => { inner += renderMoveGroup(areaKey, withCustom(g), area, chosenNames); });
+
+  const groupKeys = groups.map(g => g.key);
+  let noGroup = (area.moves || []).concat(customMoves.filter(m => !m.group || !groupKeys.includes(m.group)));
+  if(STATE.mode === "view") noGroup = noGroup.filter(mv => moveVisibleInView(areaKey, mv, area, false));
+  inner += noGroup.map(mv => renderMoveCard(areaKey, mv, area, null, false, false, chosenNames)).join("");
+
+  const globalButtons = (area.buttons || []).filter(btn => btn.position === "global");
+  if(globalButtons.length && STATE.mode === "edit"){
+    inner += `<div class="addrow">${globalButtons.map(btn => renderMoveButton(areaKey, btn)).join(" ")}</div>`;
+  }
+
+  if(!inner) return "";
+  return `<div class="pb-sec">${renderAreaHeader(areaKey, cls)}${inner}</div>`;
+}
+
+function renderMoveGroup(areaKey, group, area, chosenNames){
+  const moves = group.moves || [];
+  const locked = groupLocked(group);
+  const gSel = groupSelectable(group, area);
+  const groupChecked = isMoveGroupSelected(areaKey, group);
+
+  let visible = moves;
+  if(STATE.mode === "view"){
+    if(gSel && !groupChecked) return "";
+    visible = moves.filter(mv => moveVisibleInView(areaKey, mv, area, gSel));
+  }
+  const inGroupBtns = (area.buttons || []).filter(b => b.position === "inGroup" && (!b.targetGroup || b.targetGroup === group.key));
+  if(!visible.length && !gSel && !(STATE.mode === "edit" && inGroupBtns.length)) return "";
+
+  let html = "";
+
+  if(gSel){
+    const name = esc(getMoveGroupName(areaKey, group));
+    if(STATE.mode === "edit"){
+      const delBtn = isCustomGroup(areaKey, group.key)
+        ? `<button class="x" data-movelist-op="groupDel" data-area-key="${esc(areaKey)}" data-group-key="${esc(group.key)}" title="删除">✕</button>` : "";
+      html += `<div class="adv-tier sel${locked ? " locked" : ""}"><input type="checkbox" class="chk" data-movelist-op="groupToggle" data-area-key="${esc(areaKey)}" data-group-key="${esc(group.key)}"${groupChecked ? " checked" : ""}><input type="text" data-movelist-op="groupName" data-area-key="${esc(areaKey)}" data-group-key="${esc(group.key)}" value="${name}" placeholder="${esc(group.label || "")}">${delBtn}</div>`;
+    } else {
+      html += `<div class="adv-tier sel"><span class="ck-mark on"></span><span>${name}</span></div>`;
+    }
+  } else if(group.label){
+    html += `<div class="adv-tier${locked ? " locked" : ""}">${esc(group.label)}</div>`;
+  }
+  if(group.note) html += `<div class="adv-tier-note">${esc(group.note)}</div>`;
+
+  html += visible.map(mv => renderMoveCard(areaKey, mv, area, group, locked, gSel, chosenNames)).join("");
+
+  if(inGroupBtns.length && STATE.mode === "edit"){
+    html += `<div class="mv-add">${inGroupBtns.map(b => renderMoveButton(areaKey, b, group.key)).join(" ")}</div>`;
+  }
+
+  return html;
+}
+
+function groupSelectable(group, area){
+  if(group.selectable !== undefined) return !!group.selectable;
+  return !!area.selectGroups;
+}
+function moveSelectable(move, area, covered){
+  if(move.selectable !== undefined) return !!move.selectable;
+  if(reqList(move).length || repList(move).length) return true;
+  if(area.selectMoves || area.viewSelect) return true;
+  return !!area.selectGroups && !covered;
+}
+function viewSelectable(area){
+  return !!area.viewSelect;
+}
+function moveTaken(areaKey, area, move, covered, group){
+  if(moveSelectable(move, area, covered)) return isMoveSelected(areaKey, move);
+  if(covered) return isMoveGroupSelected(areaKey, group);
+  return true;
+}
+function areaMoveTaken(areaKey, area, name){
+  const custom = moveListCustomMoves(areaKey);
+  const groups = (area.groups || []).concat(moveListCustomGroups(areaKey));
+  for(const g of groups){
+    const gSel = groupSelectable(g, area);
+    const moves = (g.moves || []).concat(custom.filter(m => m.group === g.key));
+    for(const mv of moves){
+      if(mv.name === name && moveTaken(areaKey, area, mv, gSel, g)) return true;
+    }
+  }
+  const groupKeys = groups.map(g => g.key);
+  const noGroup = (area.moves || []).concat(custom.filter(m => !m.group || !groupKeys.includes(m.group)));
+  for(const mv of noGroup){
+    if(mv.name === name && moveTaken(areaKey, area, mv, false, null)) return true;
+  }
+  return false;
+}
+function boundMoveTaken(area){
+  const char = activeChar();
+  const name = area.boundMove;
+  if(!name) return true;
+  const cls = getClass(char.classId);
+  if(!cls) return false;
+  for(const areaKey of Object.keys(RULES.areas)){
+    const a = getAreaHeader(areaKey, cls);
+    if(!a || a.type !== "moveList") continue;
+    if(areaMoveTaken(areaKey, a, name)) return true;
+  }
+  return false;
+}
+function groupLevel(group){
+  const char = activeChar();
+  const key = group.levelField || "level";
+  const v = fieldValueByKey(key, headerFor(getClass(char.classId)));
+  return v === null ? null : v;
+}
+function groupLocked(group){
+  if(group.minLevel === undefined && group.maxLevel === undefined) return false;
+  const lvl = groupLevel(group);
+  if(lvl === null) return false;
+  if(group.minLevel !== undefined && lvl < group.minLevel) return true;
+  if(group.maxLevel !== undefined && lvl > group.maxLevel) return true;
+  return false;
+}
+function moveVisibleInView(areaKey, move, area, covered){
+  if(viewSelectable(area)) return true;
+  return !moveSelectable(move, area, covered) || isMoveSelected(areaKey, move);
+}
+function renderMoveCard(areaKey, move, area, group, locked, covered, chosenNames){
+  return STATE.mode === "edit"
+    ? mvCard(areaKey, move, area, group, locked, covered, chosenNames)
+    : mvViewCard(areaKey, move, area, group, covered);
+}
+function mvCard(areaKey, move, area, group, locked, covered, chosenNames){
+  const selKey = moveSelKey(move);
+  const selectable = moveSelectable(move, area, covered);
+  const checked = isMoveSelected(areaKey, move);
+  const names = chosenNames || selectedMoveNames(areaKey);
+  const unmet = reqList(move).some(r => !names.includes(r));
+  const disabled = locked || unmet;
+
+  const req = reqList(move).map(r => `<span class="req">需:${esc(r)}</span>`).join("");
+  const rep = repList(move).map(r => `<span class="req">替:${esc(r)}</span>`).join("");
+
+  const box = selectable
+    ? `<input type="checkbox" class="chk" data-movelist-op="toggle" data-area-key="${esc(areaKey)}" data-move-key="${esc(selKey)}"${checked ? " checked" : ""}${disabled ? " disabled" : ""}>`
+    : "";
+  const delBtn = move.id ? `<button class="del" data-movelist-op="del" data-area-key="${esc(areaKey)}" data-move-key="${esc(move.id)}" title="删除">✕</button>` : "";
+  const off = (selectable && viewSelectable(area) && !checked) ? " spell-off" : "";
+
+  const header = `<div class="mv-h">${box}<div class="mv-n"><input data-movelist-op="name" data-area-key="${esc(areaKey)}" data-move-key="${esc(selKey)}" value="${esc(moveName(areaKey, move))}">${req}${rep}</div>${delBtn}</div>`;
+  const textHtml = `<div class="mv-t"><textarea data-movelist-op="text" data-area-key="${esc(areaKey)}" data-move-key="${esc(selKey)}">${esc(moveText(areaKey, move))}</textarea></div>`;
+
+  return `<div class="mv${disabled ? " disabled" : ""}${off}"${moveBarStyle(area, group, move)}>${header}${textHtml}</div>`;
+}
+function mvViewCard(areaKey, move, area, group, covered){
+  const selectable = moveSelectable(move, area, covered);
+  const checked = isMoveSelected(areaKey, move);
+  if(selectable && viewSelectable(area)){
+    const off = checked ? "" : " spell-off";
+    return `<div class="mv${off}"${moveBarStyle(area, group, move)}><div class="mv-h"><input type="checkbox" class="chk" data-movelist-op="toggle" data-area-key="${esc(areaKey)}" data-move-key="${esc(moveSelKey(move))}"${checked ? " checked" : ""}><div class="mv-n">${inlineMarkdown(moveName(areaKey, move))}</div></div><div class="mv-t">${renderMoveText(areaKey, move)}</div></div>`;
+  }
+  const markHtml = selectable ? `<span class="ck-mark on"></span>` : "";
+  return `<div class="mv"${moveBarStyle(area, group, move)}><div class="mv-h">${markHtml}<div class="mv-n">${inlineMarkdown(moveName(areaKey, move))}</div></div><div class="mv-t">${renderMoveText(areaKey, move)}</div></div>`;
+}
+
+function moveEditKey(areaKey, move){ return `${areaKey}::${move.id || move.name}`; }
+function moveName(areaKey, move){
+  const char = activeChar();
+  const k = moveEditKey(areaKey, move);
+  const v = char.moveListNames && char.moveListNames[k];
+  return v !== undefined ? v : (move.name || "");
+}
+function moveText(areaKey, move){
+  const char = activeChar();
+  const k = moveEditKey(areaKey, move);
+  const v = char.moveListTexts && char.moveListTexts[k];
+  return v !== undefined ? v : (move.text || "");
+}
+function renderMoveText(areaKey, move){
+  const char = activeChar();
+  const k = moveEditKey(areaKey, move);
+  return renderFieldMarkdown(moveText(areaKey, move), "movelist::" + k,
+    () => moveText(areaKey, move),
+    t => { if(!char.moveListTexts) char.moveListTexts = {}; char.moveListTexts[k] = t; });
+}
+function renderMoveButton(areaKey, btn, groupKey){
+  const targetGroup = btn.targetGroup || groupKey || "";
+  return `<button data-movelist-op="action" data-area-key="${esc(areaKey)}" data-action="${esc(btn.action)}" data-group-key="${esc(targetGroup)}">＋ ${esc(btn.label)}</button>`;
+}
+function isCustomGroup(areaKey, groupKey){
+  return moveListCustomGroups(areaKey).some(g => g.key === groupKey);
+}
+function moveListSelections(areaKey){
+  const char = activeChar();
+  if(!char.moveListSelections) char.moveListSelections = {};
+  if(!char.moveListSelections[areaKey]) char.moveListSelections[areaKey] = [];
+  return char.moveListSelections[areaKey];
+}
+function moveSelKey(move){ return move.id || move.name; }
+function isMoveSelected(areaKey, move){
+  return moveListSelections(areaKey).includes(moveSelKey(move));
+}
+function selectedMoveNames(areaKey){
+  const sel = moveListSelections(areaKey);
+  return collectMovesInArea(areaKey).filter(m => sel.includes(moveSelKey(m))).map(m => m.name);
+}
+function isMoveGroupSelected(areaKey, group){
+  return moveListSelections(areaKey).includes(group.key);
+}
+function getMoveGroupName(areaKey, group){
+  const char = activeChar();
+  if(!char.moveListGroupNames) char.moveListGroupNames = {};
+  const key = `${areaKey}::${group.key}`;
+  return char.moveListGroupNames[key] !== undefined ? char.moveListGroupNames[key] : (group.label || "");
+}
+function moveBarStyle(area, group, move){
+  const c = safeCssColor((move && move.color) || (group && group.color) || (area && area.color));
+  return c ? ` style="--bar:${c}"` : "";
+}
+
+/* ============ moveList 操作函数 ============ */
+function customGroupStore(areaKey){
+  const char = activeChar();
+  if(!char.moveListGroups) char.moveListGroups = {};
+  if(!char.moveListGroups[areaKey]) char.moveListGroups[areaKey] = [];
+  return char.moveListGroups[areaKey];
+}
+function ensureMoveListGroup(areaKey, groupKey, label){
+  const char = activeChar();
+  if(!groupKey) return null;
+  const cls = getClass(char.classId);
+  const area = cls ? getAreaHeader(areaKey, cls) : null;
+  const inTemplate = ((area && area.groups) || []).some(g => g.key === groupKey);
+  if(inTemplate) return groupKey;
+  const store = customGroupStore(areaKey);
+  if(!store.some(g => g.key === groupKey)) store.push({key: groupKey, label: (label !== undefined ? label : groupKey), moves: []});
+  return groupKey;
+}
+function addMoveToMoveList(areaKey, targetGroup){
+  const groupKey = ensureMoveListGroup(areaKey, targetGroup);
+  moveListCustomMoves(areaKey).push({id: uid(), name: "", text: "", group: groupKey || null});
+}
+function addGroupToMoveList(areaKey){
+  customGroupStore(areaKey).push({key: uid(), label: "", moves: []});
+}
+function deleteMoveFromMoveList(areaKey, id){
+  const custom = moveListCustomMoves(areaKey);
+  const i = custom.findIndex(m => m.id === id);
+  if(i === -1) return;
+  const sel = moveListSelections(areaKey);
+  const si = sel.indexOf(moveSelKey(custom[i]));
+  if(si !== -1) sel.splice(si, 1);
+  custom.splice(i, 1);
+}
+function deleteGroupFromMoveList(areaKey, groupKey){
+  const char = activeChar();
+  if(!char.moveListGroups || !char.moveListGroups[areaKey]) return;
+  const groups = char.moveListGroups[areaKey];
+  if(!groups) return;
+  const i = groups.findIndex(g => g.key === groupKey);
+  if(i === -1) return;
+  const custom = moveListCustomMoves(areaKey);
+  const sel = moveListSelections(areaKey);
+  for(let j = custom.length - 1; j >= 0; j--){
+    if(custom[j].group !== groupKey) continue;
+    const si = sel.indexOf(moveSelKey(custom[j]));
+    if(si !== -1) sel.splice(si, 1);
+    custom.splice(j, 1);
+  }
+  (groups[i].moves || []).forEach(m => {
+    const si = sel.indexOf(moveSelKey(m));
+    if(si !== -1) sel.splice(si, 1);
+  });
+  groups.splice(i, 1);
+  const gi = sel.indexOf(groupKey);
+  if(gi !== -1) sel.splice(gi, 1);
+  if(char.moveListGroupNames) delete char.moveListGroupNames[`${areaKey}::${groupKey}`];
+}
+function moveListCustomGroups(areaKey){
+  const char = activeChar();
+  if(!char.moveListGroups) return [];
+  return char.moveListGroups[areaKey] || [];
+}
+function toggleMoveListMove(areaKey, selKey, checked){
+  const sel = moveListSelections(areaKey);
+  const all = collectMovesInArea(areaKey);
+  const move = all.find(m => moveSelKey(m) === selKey);
+  if(checked){
+    if(!sel.includes(selKey)) sel.push(selKey);
+    if(move) repList(move).forEach(r => {
+      all.filter(m => m.name === r).forEach(m => {
+        const i = sel.indexOf(moveSelKey(m));
+        if(i !== -1) sel.splice(i, 1);
+      });
+    });
+  } else {
+    const i = sel.indexOf(selKey);
+    if(i !== -1) sel.splice(i, 1);
+    const name = move ? move.name : selKey;
+    for(let j = sel.length - 1; j >= 0; j--){
+      const dep = all.find(m => moveSelKey(m) === sel[j]);
+      if(dep && reqList(dep).includes(name)) sel.splice(j, 1);
+    }
+  }
+  renderPlaybook(); save();
+}
+function toggleMoveListGroup(areaKey, groupKey, checked){
+  const sel = moveListSelections(areaKey);
+  if(checked){
+    if(!sel.includes(groupKey)) sel.push(groupKey);
+  } else {
+    const i = sel.indexOf(groupKey);
+    if(i !== -1) sel.splice(i, 1);
+  }
+  renderPlaybook(); save();
+}
+function updateMoveListField(areaKey, idOrName, field, value){
+  const char = activeChar();
+  const mv = moveListCustomMoves(areaKey).find(m => m.id === idOrName);
+  if(mv){ mv[field] = value; return; }
+  const store = field === "name" ? "moveListNames" : "moveListTexts";
+  if(!char[store]) char[store] = {};
+  char[store][`${areaKey}::${idOrName}`] = value;
+}
+function updateMoveListGroupName(areaKey, groupKey, value){
+  const char = activeChar();
+  if(!char.moveListGroupNames) char.moveListGroupNames = {};
+  char.moveListGroupNames[`${areaKey}::${groupKey}`] = value;
+}
+function collectMovesInArea(areaKey){
+  const char = activeChar();
+  const cls = getClass(char.classId);
+  const area = getAreaHeader(areaKey, cls);
+  if(!area || area.type !== "moveList") return [];
+  let all = [];
+  (area.groups || []).forEach(g => { all = all.concat(g.moves || []); });
+  all = all.concat(area.moves || []);
+  all = all.concat(moveListCustomMoves(areaKey));
+  return all;
+}
+function moveListCustomMoves(areaKey){
+  const char = activeChar();
+  if(!char.moveListMoves) char.moveListMoves = {};
+  if(!char.moveListMoves[areaKey]) char.moveListMoves[areaKey] = [];
+  return char.moveListMoves[areaKey];
+}
+
 /* ============ fillbox 区域模板 ============ */
-// 区域角色数据统一按 areaKey 存放，于是同一 type 可以有任意多个区域
 function areaData(areaKey, init){
+  const char = activeChar();
   if(!char.areaData) char.areaData = {};
   if(!char.areaData[areaKey]) char.areaData[areaKey] = init;
   return char.areaData[areaKey];
 }
-
-// 计数器行：declared 为数据声明的固定项（名字只读），extra 为玩家自行添加的（名字可改）
-// 计数器在两种模式下都保持可编辑——查看模式才是实际用它计数的场合
 function renderCounters(areaKey, declared, data){
   const rows = (declared || []).map(c => {
-    const v = (data.counters[c.key] !== undefined) ? data.counters[c.key] : (c.value || 0);
-    return `<div class="origin-line"><div class="origin-row fixed"><span class="cnt-name">${esc(c.label || c.key)}</span><input type="number" class="coins-input" data-area="cnt:${areaKey}:${esc(c.key)}" value="${v}" min="0"></div></div>`;
+    const raw = data.counters[c.key];
+    const v = raw === null ? "" : (raw !== undefined ? raw : (c.value !== undefined ? c.value : ""));
+    return `<div class="origin-line"><div class="origin-row fixed"><span class="cnt-name">${esc(c.label || c.key)}</span><input type="number" class="coins-input" data-area-op="cnt" data-area-key="${esc(areaKey)}" data-key="${esc(c.key)}" value="${esc(v)}" min="0"></div></div>`;
   });
   (data.extra || []).forEach((c, i) => {
-    rows.push(`<div class="origin-line"><div class="origin-row"><input data-area="xname:${areaKey}:${i}" value="${esc(c.name||"")}" placeholder="计数器名"><input type="number" class="coins-input" data-area="xval:${areaKey}:${i}" value="${c.value||0}" min="0"><button class="x" data-area="xdel:${areaKey}:${i}" title="删除">✕</button></div></div>`);
+    const v = c.value == null ? "" : c.value;
+    rows.push(`<div class="origin-line"><div class="origin-row"><input data-area-op="xname" data-area-key="${esc(areaKey)}" data-idx="${i}" value="${esc(c.name || "")}" placeholder="计数器名"><input type="number" class="coins-input" data-area-op="xval" data-area-key="${esc(areaKey)}" data-idx="${i}" value="${esc(v)}" min="0"><button class="x" data-area-op="xdel" data-area-key="${esc(areaKey)}" data-idx="${i}" title="删除">✕</button></div></div>`);
   });
   return rows.length ? `<div class="counters">${rows.join("")}</div>` : "";
 }
-
-// fillbox：一个大文本框，可挂选项组（点 ＋ 追加进文本框）、计数器、提示句
 function renderFillboxArea(areaKey, cls){
   const area = getAreaHeader(areaKey, cls);
   if(!area || area.type !== "fillbox") return "";
-  const data = areaData(areaKey, {text:"", counters:{}, extra:[]});
+  const data = areaData(areaKey, {text: "", counters: {}, extra: []});
   if(!data.counters) data.counters = {};
 
   const counters = renderCounters(areaKey, area.counters, data);
-  // 「＋ 计数器」两种模式都给出，与计数器本身一致
   const addCounter = area.addCounter
-    ? `<div class="addrow counters-add"><button data-area="xadd:${areaKey}">＋ 计数器</button></div>` : "";
+    ? `<div class="addrow counters-add"><button data-area-op="xadd" data-area-key="${esc(areaKey)}">＋ 计数器</button></div>` : "";
 
-  const opts = (mode === "edit" ? (area.options || []) : []).map(g => {
-    // 纯字符串 = 仅说明文本（无选项）；对象 = {prompt, options} 选项组
+  const opts = (STATE.mode === "edit" ? (area.options || []) : []).map(g => {
     if(typeof g === "string"){
       return `<div class="gear-group"><div class="gear-prompt md">${markdownToHtml(g)}</div></div>`;
     }
     const prompt = (g && typeof g === "object") ? (g.prompt || "") : "";
     const optsHtml = ((g && typeof g === "object") ? (g.options || []) : []).map(o => {
       const txt = stripTags(o);
-      return `<div class="opt"><button class="gear-add" data-area="opt:${areaKey}:${esc(txt)}" title="加入">＋</button> <span>${esc(txt)}</span></div>`;
+      return `<div class="opt"><button class="gear-add" data-area-op="opt" data-area-key="${esc(areaKey)}" data-val="${esc(txt)}" title="加入">＋</button> <span>${esc(txt)}</span></div>`;
     }).join("");
     const promptHtml = prompt ? `<div class="gear-prompt md">${markdownToHtml(prompt)}</div>` : "";
     return `<div class="gear-group">${promptHtml}${optsHtml}</div>`;
   }).join("");
 
-  return `<div class="pb-sec">${renderAreaHeader(areaKey, cls)}${counters}${addCounter}<textarea class="fillbox" data-area="text:${areaKey}">${esc(data.text||"")}</textarea>${opts}</div>`;
+  return `<div class="pb-sec">${renderAreaHeader(areaKey, cls)}${counters}${addCounter}<textarea class="fillbox" data-area-op="text" data-area-key="${esc(areaKey)}">${esc(data.text || "")}</textarea>${opts}</div>`;
 }
 
-/* ============ 参考资料边栏 ============ */
+/* ============ 区域路由 ============ */
+const AREA_RENDERERS = {
+  plain: renderPlainArea,
+  moveList: renderMoveListArea,
+  fillbox: renderFillboxArea,
+};
+function renderArea(areaKey, cls){
+  const area = getAreaHeader(areaKey, cls);
+  const fn = area && AREA_RENDERERS[area.type];
+  return fn ? fn(areaKey, cls) : "";
+}
+
+// ===== render_ref.js =====
+/* ============ 参考资料边栏与搜索 ============ */
 function renderRefTabs(){
   const tabs = $id("refTabs");
   if(!tabs) return;
-  tabs.innerHTML = REF_SECTIONS.map(s =>
-    `<button class="ref-tab ${s.id===refTab?"active":""}" data-ref-tab="${esc(s.id)}">${esc(s.title)}</button>`
+  tabs.innerHTML = RULES.refSections.map(s =>
+    `<button class="ref-tab ${s.id === STATE.refTab ? "active" : ""}" data-ref-tab="${esc(s.id)}">${esc(s.title)}</button>`
   ).join("");
 }
 function renderRef(){
   const panel = $id("refPanel");
   const cols = $id("mainCols");
-  // 规则没声明 refSections 就没有边栏，不拿占位内容充数
-  const show = REF_SECTIONS.length > 0;
+  const show = RULES.refSections.length > 0;
   if(panel) panel.classList.toggle("hidden", !show);
   if(cols) cols.classList.toggle("no-ref", !show);
   if(!show) return;
 
   renderRefTabs();
   const body = $id("refBody");
-  lastSearchItems = [];
-  if(!DW_DATA || !DW_DATA.classes || !DW_DATA.classes.length){
+  STATE.lastSearchItems = [];
+  if(!RULES.data || !RULES.data.classes || !RULES.data.classes.length){
     body.innerHTML = '<div class="ref-empty">未加载规则。</div>';
     return;
   }
-  const sec = REF_SECTIONS.find(s => s.id === refTab);
+  const sec = RULES.refSections.find(s => s.id === STATE.refTab);
   if(!sec){
-    body.innerHTML = '';
+    body.innerHTML = "";
     return;
   }
-  
+
   if(sec.type === "search"){
-    body.innerHTML = renderRefSearch(searchKw);
+    body.innerHTML = renderRefSearch(STATE.searchKw);
   } else if(sec.type === "moves"){
     body.innerHTML = renderRefMoves(sec);
   } else if(sec.type === "tags"){
@@ -1939,28 +2236,22 @@ function renderRef(){
 }
 
 function refSectionData(sectionId){
-  return (DW_DATA.reference && DW_DATA.reference[sectionId]) || {};
+  return (RULES.data.reference && RULES.data.reference[sectionId]) || {};
 }
 
 function renderRefMoves(sec){
   const data = refSectionData(sec.id);
   if(!data.moves && !data.groups) return '<div class="ref-empty">暂无内容。</div>';
-  
+
   let html = "";
-  
-  // 顶层 moves
   html += renderMovesList(data.moves || [], sec, sec);
-  
-  // groups：组标题可点开合，默认展开
   for(const g of (data.groups || [])){
     const inner = renderMovesList(g.moves || [], g, sec);
     html += g.title ? `<details class="ref-grp" open><summary>${esc(g.title)}</summary>${inner}</details>` : inner;
   }
-  
   return html || '<div class="ref-empty">暂无内容。</div>';
 }
 
-// reference 列表项：string 走 markdown，对象交给各自的渲染器
 function refItemHtml(item, renderObj){
   return typeof item === "string" ? `<div class="md">${markdownToHtml(item)}</div>` : renderObj(item);
 }
@@ -1982,20 +2273,15 @@ function createMoveItem(move, context, sec){
 function renderRefTags(sec){
   const data = refSectionData(sec.id);
   if(!data.tags && !data.groups) return '<div class="ref-empty">未定义标签</div>';
-  
+
   const item = t => refItemHtml(t, tagItemHtml);
   let html = "";
-  
-  // 顶层 tags：无类别标签平铺，不套折叠块
   if(data.tags && data.tags.length){
     html += data.tags.map(item).join("");
   }
-  
-  // groups
   for(const g of (data.groups || [])){
     html += `<details class="ref-grp" open><summary>${esc(g.title)}</summary>${(g.tags || []).map(item).join("")}</details>`;
   }
-  
   return html || '<div class="ref-empty">未定义标签</div>';
 }
 
@@ -2009,46 +2295,39 @@ function restoreRefDetails(state){
   [...body.querySelectorAll("details")].forEach((d, i) => { if(i < state.length) d.open = state[i]; });
 }
 
-// kind 即目标区域的 areaKey。能导入的唯一条件：该区域存在且是动作区
 function importTarget(kind){
-  const area = kind && AREAS[kind];
+  const area = kind && RULES.areas[kind];
   return (area && area.type === "moveList") ? area : null;
 }
-// 登记可导入条目并返回卡片 HTML（idx 与 lastSearchItems 一一对应，-1 表示只展示）
 function refCard(item){
-  const idx = importTarget(item.kind) ? lastSearchItems.push(item) - 1 : -1;
+  const idx = importTarget(item.kind) ? STATE.lastSearchItems.push(item) - 1 : -1;
   const src = item.source ? `<span class="src">${esc(item.source)}</span>` : "";
-  const btn = (idx >= 0 && mode === "edit")
+  const btn = (idx >= 0 && STATE.mode === "edit")
     ? `<div class="rmv-foot"><button class="rmv-b" data-imp="${idx}">＋ 导入</button></div>` : "";
   return `<details class="rmv"><summary>${inlineMarkdown(item.name || "")}${src}</summary><div class="rmv-t">${markdownToHtml(item.html)}</div>${btn}</details>`;
 }
-// 资料区段里的动作：不折叠，用角色卡那套普通动作卡 .mv
 function refMoveCard(item){
-  const idx = importTarget(item.kind) ? lastSearchItems.push(item) - 1 : -1;
-  const btn = (idx >= 0 && mode === "edit") ? `<button class="mv-imp" data-imp="${idx}">＋ 导入</button>` : "";
+  const idx = importTarget(item.kind) ? STATE.lastSearchItems.push(item) - 1 : -1;
+  const btn = (idx >= 0 && STATE.mode === "edit") ? `<button class="mv-imp" data-imp="${idx}">＋ 导入</button>` : "";
   return `<div class="mv"><div class="mv-h"><div class="mv-n">${inlineMarkdown(item.name || "")}</div>${btn}</div><div class="mv-t">${markdownToHtml(item.html)}</div></div>`;
 }
 function tagItemHtml(tag){
-  const desc = tag.description ? ` ${inlineMarkdown(tag.description)}` : '';
+  const desc = tag.description ? ` ${inlineMarkdown(tag.description)}` : "";
   return `<div class="tag-item">${inlineMarkdown(`{${tag.name}}`)}${desc}</div>`;
 }
 function renderRefSearch(kw){
-  return `<input class="ref-search" id="refSearch" placeholder="搜索动作、${esc(getClassLabel())}、分组、法术…" value="${esc(kw||"")}"><div id="refSearchResults">${searchResultsHtml(kw||"")}</div>`;
+  return `<input class="ref-search" id="refSearch" placeholder="搜索动作、${esc(getClassLabel())}、分组、法术…" value="${esc(kw || "")}"><div id="refSearchResults">${searchResultsHtml(kw || "")}</div>`;
 }
-// 取某职业某区域合并后的配置（不依赖角色状态）
 function areaFor(cls, areaKey){
   return getAreaHeader(areaKey, cls);
 }
-// 列出所有 moveList 区域的 key
 function moveListAreaKeys(cls){
-  return Object.keys(AREAS).filter(k => { const a = areaFor(cls, k); return a && a.type === "moveList"; });
+  return Object.keys(RULES.areas).filter(k => { const a = areaFor(cls, k); return a && a.type === "moveList"; });
 }
-// 所有 moveList 区域里的分组 → {label, key, areaKey}
-// key 要一起带出来：条目上存的 group 是 key，而匹配用的是 label，两者常常不等
 function collectGroupLabels(){
   const out = [];
   const seen = new Set();
-  (DW_DATA.classes||[]).forEach(c => {
+  (RULES.data.classes || []).forEach(c => {
     moveListAreaKeys(c).forEach(areaKey => {
       const a = areaFor(c, areaKey);
       (a.groups || []).forEach(g => {
@@ -2056,7 +2335,7 @@ function collectGroupLabels(){
         const k = areaKey + "::" + g.key + "::" + g.label;
         if(seen.has(k)) return;
         seen.add(k);
-        out.push({label:g.label, key:g.key, areaKey});
+        out.push({label: g.label, key: g.key, areaKey});
       });
     });
   });
@@ -2066,24 +2345,19 @@ function classMovesFlat(c){
   const items = [];
   moveListAreaKeys(c).forEach(areaKey => {
     const a = areaFor(c, areaKey);
-    // 区域声明的"出口"目标：exportArea 换区，exportGroup 换组；缺省保持原区域/原组
     const kind = a.exportArea || areaKey;
     const expGroup = a.exportGroup;
-    (a.groups || []).forEach(g => (g.moves || []).forEach(m => items.push({kind, name:m.name, html:m.text, source:c.name, group:(expGroup || g.key), classId:c.id})));
-    (a.moves || []).forEach(m => items.push({kind, name:m.name, html:m.text, source:c.name, group:expGroup, classId:c.id}));
+    (a.groups || []).forEach(g => (g.moves || []).forEach(m => items.push({kind, name: m.name, html: m.text, source: c.name, group: (expGroup || g.key), classId: c.id})));
+    (a.moves || []).forEach(m => items.push({kind, name: m.name, html: m.text, source: c.name, group: expGroup, classId: c.id}));
   });
   return items;
 }
-// 一个 refSection 里的全部可搜条目：组条目 + 文章块（含纯文本块）
-// 不区分能否导入，能导入的由 refCard 自己长出按钮
 function sectionSearchItems(sec){
-  if(sec.type !== 'moves') return [];
-  
+  if(sec.type !== "moves") return [];
   const data = refSectionData(sec.id);
   const items = [];
-  
   const addMove = (m, context) => {
-    if(typeof m === "string") return;  // 跳过纯文本
+    if(typeof m === "string") return;
     items.push({
       kind: m.importArea || context.importArea || sec.importArea || null,
       name: m.name,
@@ -2092,106 +2366,102 @@ function sectionSearchItems(sec){
       group: m.importGroup || context.importGroup || sec.importGroup || null
     });
   };
-  
-  // 顶层 moves
   (data.moves || []).forEach(m => addMove(m, sec));
-  
-  // groups
   for(const g of (data.groups || [])){
     (g.moves || []).forEach(m => addMove(m, g));
   }
-  
   return items;
 }
-
-// 可搜范围 = 职业动作 + 所有 refSection 的内容。标签另有形态，见 searchResultsHtml
-function collectSearchable(){
-  const items = [];
-  (DW_DATA.classes||[]).forEach(c => items.push(...classMovesFlat(c)));
-  REF_SECTIONS.forEach(sec => items.push(...sectionSearchItems(sec)));
-  return items;
+function buildSearchIndex(){
+  const classes = (RULES.data && RULES.data.classes) || [];
+  const classEntries = classes.map(c => ({ cls: c, moves: classMovesFlat(c) }));
+  const searchable = [];
+  classEntries.forEach(e => {
+    e.moves.forEach(it => {
+      it.plain = stripTags(it.html);
+      searchable.push(it);
+    });
+  });
+  RULES.refSections.forEach(sec => {
+    sectionSearchItems(sec).forEach(it => {
+      it.plain = stripTags(it.html);
+      searchable.push(it);
+    });
+  });
+  const groupLabels = collectGroupLabels();
+  const ref = (RULES.data && RULES.data.reference) || {};
+  const refGroups = [];
+  const allTags = [];
+  for(const sectionId of Object.keys(ref)){
+    const sec = RULES.refSections.find(s => s.id === sectionId);
+    if(!sec || (sec.type !== "moves" && sec.type !== "tags")) continue;
+    const data = ref[sectionId];
+    (data.groups || []).forEach(g => {
+      if(g.title) refGroups.push({ sec, group: g });
+    });
+    if(sec.type === "tags"){
+      (data.tags || []).forEach(tag => {
+        if(typeof tag === "object" && tag !== null) allTags.push(tag);
+      });
+      (data.groups || []).forEach(g => {
+        (g.tags || []).forEach(tag => {
+          if(typeof tag === "object" && tag !== null) allTags.push(tag);
+        });
+      });
+    }
+  }
+  RULES.searchIndex = { classEntries, searchable, groupLabels, refGroups, allTags };
 }
 function searchResultsHtml(kw){
-  kw = (kw||"").trim();
-  lastSearchItems = [];
+  kw = (kw || "").trim();
+  STATE.lastSearchItems = [];
   if(!kw) return `<div class="ref-empty">输入关键词，可搜动作名/正文、${esc(getClassLabel())}名、分组名、法术。</div>`;
+  if(!RULES.searchIndex) buildSearchIndex();
+  const idx = RULES.searchIndex;
   const parts = [];
   // 1. 职业
-  const classMatches = (DW_DATA.classes||[]).filter(c => c.name.includes(kw));
-  classMatches.forEach(c => {
+  const classMatches = idx.classEntries.filter(e => e.cls.name.includes(kw));
+  classMatches.forEach(({ cls: c, moves }) => {
     const intro = c.intro ? `<div class="ref-intro">${markdownToHtml(c.intro)}</div>` : "";
-    const cards = classMovesFlat(c).map(refCard).join("");
+    const cards = moves.map(refCard).join("");
     parts.push(`<div class="ref-sec">${esc(getClassLabel())}：${esc(c.name)}</div>${intro}${cards}`);
   });
-  // 2. 分组名（种族 / 背景 / 法术环位等）
-  const searchable = collectSearchable();
-  const matchedGroups = collectGroupLabels().filter(g => g.label.includes(kw));
-  // 条目上存的 group 是 key，所以按「区域::key」匹配，不能拿 label 比
+  // 2. 分组名
+  const matchedGroups = idx.groupLabels.filter(g => g.label.includes(kw));
   const matchedGroupKeys = new Set(matchedGroups.map(g => g.areaKey + "::" + g.key));
   const inMatchedGroup = it => !!it.group && matchedGroupKeys.has(it.kind + "::" + it.group);
   if(matchedGroups.length){
-    // 按区域归类展示
     const byArea = {};
     matchedGroups.forEach(g => { (byArea[g.areaKey] = byArea[g.areaKey] || []).push(g.label); });
     for(const areaKey of Object.keys(byArea)){
-      const items = searchable.filter(it => it.kind === areaKey && inMatchedGroup(it));
+      const items = idx.searchable.filter(it => it.kind === areaKey && inMatchedGroup(it));
       if(!items.length) continue;
       const cards = items.map(refCard).join("");
-      const title = (AREAS[areaKey] && AREAS[areaKey].title) || areaKey;
+      const title = (RULES.areas[areaKey] && RULES.areas[areaKey].title) || areaKey;
       parts.push(`<div class="ref-sec">${esc(title)}：${esc(byArea[areaKey].join("、"))}</div>${cards}`);
     }
   }
-  // 2b. reference 中 group title 的搜索（moves 与 tags 页签都按组标题检索）
-  const ref = DW_DATA.reference || {};
-  for(const sectionId of Object.keys(ref)){
-    const sec = REF_SECTIONS.find(s => s.id === sectionId);
-    if(!sec || (sec.type !== 'moves' && sec.type !== 'tags')) continue;
-    
-    const data = ref[sectionId];
-    
-    // 搜索 group title
-    (data.groups || []).forEach(g => {
-      if(!g.title || !g.title.includes(kw)) return;
-      let inner = "";
-      if(sec.type === 'moves'){
-        // 组内可能同时有动作对象与纯字符串条目（纯文本块）
-        inner = (g.moves || []).map(m => refItemHtml(m, mv => refCard(createMoveItem(mv, g, sec)))).join("");
-      } else { // tags：组内可能同时有标签对象与纯字符串条目
-        inner = (g.tags || []).map(t => refItemHtml(t, tagItemHtml)).join("");
-      }
-      if(inner){
-        parts.push(`<div class="ref-sec">${esc(sec.title)}：${esc(g.title)}</div>${inner}`);
-      }
-    });
-  }
-  // 3. 标签词条（合并进「关键词匹配」，排在动作/法术条目之前）
-  const tagMatches = [];
-  for(const sectionId of Object.keys(ref)){
-    const data = ref[sectionId];
-    const sec = REF_SECTIONS.find(s => s.id === sectionId);
-    if(!sec || sec.type !== 'tags') continue;
-    
-    // 顶层 tags
-    (data.tags || []).forEach(tag => {
-      if(typeof tag !== "object" || tag === null) return;  // 跳过纯字符串条目（装备/服务列表）
-      if((tag.name || "").includes(kw) || (tag.description || "").includes(kw)){
-        tagMatches.push(tag);
-      }
-    });
-    // groups 内的 tags
-    (data.groups || []).forEach(g => {
-      (g.tags || []).forEach(tag => {
-        if(typeof tag !== "object" || tag === null) return;  // 跳过纯字符串条目（装备/服务列表）
-        if((tag.name || "").includes(kw) || (tag.description || "").includes(kw)){
-          tagMatches.push(tag);
-        }
-      });
-    });
-  }
-  // 4. 关键词匹配 (去重)：标签词条在前，动作/法术条目在后
-  const matchedClassIds = new Set(classMatches.map(c=>c.id));
-  const kwItems = searchable.filter(it => {
-    if(!((it.name||"").includes(kw) || stripTags(it.html).includes(kw))) return false;
+  // 2b. reference 中 group title 的搜索
+  idx.refGroups.forEach(({ sec, group: g }) => {
+    if(!g.title.includes(kw)) return;
+    let inner = "";
+    if(sec.type === "moves"){
+      inner = (g.moves || []).map(m => refItemHtml(m, mv => refCard(createMoveItem(mv, g, sec)))).join("");
+    } else {
+      inner = (g.tags || []).map(t => refItemHtml(t, tagItemHtml)).join("");
+    }
+    if(inner){
+      parts.push(`<div class="ref-sec">${esc(sec.title)}：${esc(g.title)}</div>${inner}`);
+    }
+  });
+  // 3. 标签词条
+  const tagMatches = idx.allTags.filter(tag =>
+    (tag.name || "").includes(kw) || (tag.description || "").includes(kw)
+  );
+  // 4. 关键词匹配（去重）
+  const matchedClassIds = new Set(classMatches.map(e => e.cls.id));
+  const kwItems = idx.searchable.filter(it => {
+    if(!((it.name || "").includes(kw) || (it.plain || "").includes(kw))) return false;
     if(it.classId && matchedClassIds.has(it.classId)) return false;
     if(inMatchedGroup(it)) return false;
     return true;
@@ -2205,73 +2475,59 @@ function searchResultsHtml(kw){
   return parts.join("");
 }
 function importSearchItem(idx){
-  const item = lastSearchItems[idx];
+  const char = activeChar();
+  const item = STATE.lastSearchItems[idx];
   if(!item) return;
   const cls = getClass(char.classId);
   const areaKey = item.kind;
   const area = cls ? areaFor(cls, areaKey) : null;
 
   if(!area || area.type !== "moveList"){
-    // 导入目标不存在或不是动作区，与其静默失败不如说清楚
     alert(areaKey ? `当前规则里没有可接收的「${areaKey}」动作区域。` : "该条目没有声明导入目标。");
     return;
   }
-  // boundMove 未取得时该区域整个不渲染，导进去会看不见，所以挡在这里
-  // （勾选动作只触发 renderPlaybook，边栏按钮来不及更新，只能在导入时判）
   if(!boundMoveTaken(area)){
     const need = area.boundMove;
-    const title = (AREAS[areaKey] && AREAS[areaKey].title) || areaKey;
+    const title = (RULES.areas[areaKey] && RULES.areas[areaKey].title) || areaKey;
     alert(`「${title}」要先取得「${need}」才会出现，现在导入会看不到。`);
     return;
   }
-  // 目标 group：沿用来源 group，本职业没有该 group 时自动建一个
   const groupKey = ensureMoveListGroup(areaKey, item.group || null);
-  moveListCustomMoves(areaKey).push({id:uid(), name:item.name, text:item.html, group:groupKey || null});
+  moveListCustomMoves(areaKey).push({id: uid(), name: item.name, text: item.html, group: groupKey || null});
   renderPlaybook(); save();
 }
 
-// 动作卡左侧色条：move > group > area 三级，先到先得（特殊先于一般）。
-// area 是 getAreaHeader 合并后的结果，meta / class 两级的覆盖都会生效
-function moveBarStyle(area, group, move){
-  const c = (move && move.color) || (group && group.color) || (area && area.color);
-  return c ? ` style="--bar:${esc(c)}"` : "";
-}
-function autosize(ta){ ta.style.height="auto"; ta.style.height=(ta.scrollHeight+2)+"px"; }
-function autosizeAll(){ $qa("textarea").forEach(autosize); }
-function autosizeBlank(inp){
-  const sizer = inp.parentNode.querySelector(".blank-sizer");
-  if(!sizer) return;
-  sizer.textContent = inp.value || inp.placeholder || "＿";
-  inp.style.width = (sizer.offsetWidth + 2) + "px";
-}
-function autosizeBlanks(){ $qa("input.blank").forEach(autosizeBlank); }
-
-/* ============ 事件 ============ */
+// ===== events.js =====
+/* ============ 事件处理、导出导入与启动 ============ */
 function onClassChange(){
-  const newId=$id("classSelect").value;
-  if(newId!==char.classId){
+  const char = activeChar();
+  const newId = $id("classSelect").value;
+  if(newId !== char.classId){
     const prevCls = getClass(char.classId);
     const prevHeader = headerFor(prevCls);
-    char.classId=newId;
-    // 内容来自职业的区域换职业时清空：resetOnClassChange 默认 true（清空），仅 false 保留
-    const cls=getClass(newId);
-    // moveList 数据按区域清空，resetOnClassChange === false 的区域保留
-    const keepMove = new Set(
-      Object.keys(AREAS).filter(k => {
-        const a = cls ? getAreaHeader(k, cls) : {};
-        return a.type === "moveList" && a.resetOnClassChange === false;
-      })
-    );
-    const moveAreaOf = k => k.split("::")[0];
-    char.moveListSelections = Object.fromEntries(Object.entries(char.moveListSelections||{}).filter(([k]) => keepMove.has(k)));
-    char.moveListNames = Object.fromEntries(Object.entries(char.moveListNames||{}).filter(([k]) => keepMove.has(moveAreaOf(k))));
-    char.moveListTexts = Object.fromEntries(Object.entries(char.moveListTexts||{}).filter(([k]) => keepMove.has(moveAreaOf(k))));
-    char.moveListGroupNames = Object.fromEntries(Object.entries(char.moveListGroupNames||{}).filter(([k]) => keepMove.has(moveAreaOf(k))));
-    Object.keys(char.areaData||{}).forEach(k => {
-      const a = cls ? getAreaHeader(k, cls) : {};
-      if(a.resetOnClassChange !== false) delete char.areaData[k];
+    char.classId = newId;
+    const allAreaKeys = new Set(Object.keys(RULES.areas));
+    if(prevCls && prevCls.areas) Object.keys(prevCls.areas).forEach(k => allAreaKeys.add(k));
+    Object.keys(char.areaData || {}).forEach(k => allAreaKeys.add(k));
+    Object.keys(char.moveListSelections || {}).forEach(k => allAreaKeys.add(k));
+    Object.keys(char.moveListMoves || {}).forEach(k => allAreaKeys.add(k));
+    Object.keys(char.moveListGroups || {}).forEach(k => allAreaKeys.add(k));
+    const keepMove = new Set();
+    allAreaKeys.forEach(k => {
+      const a = prevCls ? getAreaHeader(k, prevCls) : (RULES.areas[k] || {});
+      if(a && a.type === "moveList" && a.resetOnClassChange === false) keepMove.add(k);
     });
-    // header 字段按 resetOnClassChange 清空（默认 true 清空；false 保留）
+    const moveAreaOf = k => k.split("::")[0];
+    char.moveListSelections = Object.fromEntries(Object.entries(char.moveListSelections || {}).filter(([k]) => keepMove.has(k)));
+    char.moveListMoves = Object.fromEntries(Object.entries(char.moveListMoves || {}).filter(([k]) => keepMove.has(k)));
+    char.moveListGroups = Object.fromEntries(Object.entries(char.moveListGroups || {}).filter(([k]) => keepMove.has(k)));
+    char.moveListNames = Object.fromEntries(Object.entries(char.moveListNames || {}).filter(([k]) => keepMove.has(moveAreaOf(k))));
+    char.moveListTexts = Object.fromEntries(Object.entries(char.moveListTexts || {}).filter(([k]) => keepMove.has(moveAreaOf(k))));
+    char.moveListGroupNames = Object.fromEntries(Object.entries(char.moveListGroupNames || {}).filter(([k]) => keepMove.has(moveAreaOf(k))));
+    Object.keys(char.areaData || {}).forEach(k => {
+      const a = prevCls ? getAreaHeader(k, prevCls) : (RULES.areas[k] || {});
+      if(!a || a.resetOnClassChange !== false) delete char.areaData[k];
+    });
     prevHeader.charInfo.forEach(f => {
       if(fieldResets(f, undefined)) delete char.fields[f.id];
     });
@@ -2284,137 +2540,128 @@ function onClassChange(){
     prevHeader.metrics.fields.forEach(f => {
       if(fieldResets(f, prevHeader.metrics.resetOnClassChange)) delete char.fields[f.id];
     });
-    // rightStats 是区域的一部分，跟随所属区域的 resetOnClassChange 清空
-    Object.keys(AREAS).forEach(areaKey => {
-      const a = prevCls ? getAreaHeader(areaKey, prevCls) : {};
-      if(a.resetOnClassChange !== false) {
+    allAreaKeys.forEach(areaKey => {
+      const a = prevCls ? getAreaHeader(areaKey, prevCls) : (RULES.areas[areaKey] || {});
+      if(a && a.resetOnClassChange !== false){
         (a.rightStats || []).forEach(s => { if(s.key) delete char.fields[s.key]; });
       }
     });
   }
-  const cls=getClass(char.classId);
+  const cls = getClass(char.classId);
   if(!cls){ renderPlaybook(); renderRosterPanel(); return; }
-  // 回填：需要重置的 metrics 有公式按公式、否则取 default；charInfo 与 stats 补空默认值
   const newHeader = headerFor(cls);
   newHeader.metrics.fields.forEach(f => {
-    if(!fieldResets(f, newHeader.metrics.resetOnClassChange)) return;  // 保留的 metrics 不动
-    if(char.fields[f.id]) return;
+    if(!fieldResets(f, newHeader.metrics.resetOnClassChange)) return;
+    if(isFilled(char.fields[f.id])) return;
     const v = defaultFieldValue(f);
-    if(v !== "" && v !== 0) char.fields[f.id] = v;
+    if(isFilled(v)) char.fields[f.id] = v;
   });
   seedChar(char, newHeader);
   renderPlaybook(); renderRosterPanel(); save();
 }
 
-APP_ROOT.addEventListener("input", e=>{
-  const t=e.target, d=t.dataset||{};
-  if(t.id==="refSearch"){ searchKw=t.value; const r=$id("refSearchResults"); if(r) r.innerHTML=searchResultsHtml(searchKw); return; }
-  if(d.rosterName!==undefined){
-    const rec = roster.find(r => r.id === d.rosterName);
+let refSearchTimer = null;
+APP_ROOT.addEventListener("input", e => {
+  const char = activeChar();
+  const t = e.target, d = t.dataset || {};
+  if(t.id === "refSearch"){
+    STATE.searchKw = t.value;
+    clearTimeout(refSearchTimer);
+    refSearchTimer = setTimeout(() => {
+      const r = $id("refSearchResults");
+      if(r) r.innerHTML = searchResultsHtml(STATE.searchKw);
+    }, 120);
+    return;
+  }
+  if(d.rosterName !== undefined){
+    const rec = STATE.roster.find(r => r.id === d.rosterName);
     if(rec){ rec.name = t.value; renderCharSelect(); }
     autosizeRosterName(t);
     save(); return;
   }
-  // 页首字段与属性共用一个分支：field: 写 char.fields，stat: 写 char.stats
-  if(d.field!==undefined){
-    const i = d.field.indexOf(":");
-    const scope = d.field.slice(0, i), key = d.field.slice(i + 1);
+  if(d.fieldScope !== undefined && d.fieldKey !== undefined){
+    const scope = d.fieldScope, key = d.fieldKey;
     if(scope === "stat"){
-      char.stats[key] = parseInt(t.value)||0;
+      char.stats[key] = parseNumOrNull(t.value);
     } else {
-      char.fields[key] = t.type === "number" ? (parseInt(t.value)||0) : t.value;
+      char.fields[key] = t.type === "number" ? parseNumOrNull(t.value) : t.value;
     }
-    // 属性与页首数值都可能被调整值或公式引用，就地刷新显示
     refreshMods();
     save(); return;
   }
-  if(d.area!==undefined){
-    const parts = d.area.split(":");
-    const op = parts[0], areaKey = parts[1];
-    // 计数器 key 可能含冒号，整段取回
-    const i = op === "cnt" ? parts.slice(2).join(":") : parts[2];
+  if(d.areaOp !== undefined){
+    const op = d.areaOp, areaKey = d.areaKey;
     const data = char.areaData && char.areaData[areaKey];
     if(!data) return;
-    const num = () => parseInt(t.value)||0;
+    const num = () => parseNumOrNull(t.value);
     if(op === "text"){ data.text = t.value; autosize(t); }
-    else if(op === "cnt"){ data.counters[i] = num(); }
-    else if(op === "xname"){ data.extra[+i].name = t.value; }
-    else if(op === "xval"){ data.extra[+i].value = num(); }
+    else if(op === "cnt"){ data.counters[d.key] = num(); }
+    else if(op === "xname"){ data.extra[+d.idx].name = t.value; }
+    else if(op === "xval"){ data.extra[+d.idx].value = num(); }
     else return;
     save(); return;
   }
 
-  // moveList input 事件
-  if(d.movelistName!==undefined){
-    const [areaKey, id] = d.movelistName.split(":");
-    updateMoveListField(areaKey, id, "name", t.value);
+  if(d.movelistOp === "name"){
+    updateMoveListField(d.areaKey, d.moveKey, "name", t.value);
     save(); return;
   }
-  if(d.movelistText!==undefined){
-    const [areaKey, id] = d.movelistText.split(":");
-    updateMoveListField(areaKey, id, "text", t.value);
+  if(d.movelistOp === "text"){
+    updateMoveListField(d.areaKey, d.moveKey, "text", t.value);
     autosize(t); save(); return;
   }
-  if(d.movelistGroupName!==undefined){
-    const [areaKey, groupKey] = d.movelistGroupName.split(":");
-    updateMoveListGroupName(areaKey, groupKey, t.value);
+  if(d.movelistOp === "groupName"){
+    updateMoveListGroupName(d.areaKey, d.groupKey, t.value);
     save(); return;
   }
-  
-  if(d.plain && d.plain.startsWith("input:")){
-    const [, areaKey, key] = d.plain.split(":");
-    plainSet(areaKey, key, t.value);
+
+  if(d.plainOp === "input"){
+    plainSet(d.areaKey, d.key, t.value);
     save(); return;
   }
-  if(d.plain && d.plain.startsWith("blank:")){
-    const [, areaKey, key] = d.plain.split(":");
-    plainSet(areaKey, key, t.value);
+  if(d.plainOp === "blank"){
+    plainSet(d.areaKey, d.key, t.value);
     autosizeBlank(t);
     save(); return;
   }
-  if(d.plain && d.plain.startsWith("ig:")){
-    const [, areaKey, key, i] = d.plain.split(":");
-    const arr = plainGet(areaKey, key, []);
-    if(Array.isArray(arr)) arr[+i] = t.value;
+  if(d.plainOp === "ig"){
+    const arr = plainGet(d.areaKey, d.key, []);
+    if(Array.isArray(arr)) arr[+d.idx] = t.value;
     save(); return;
   }
 });
 
-APP_ROOT.addEventListener("change", e=>{
-  const t=e.target, d=t.dataset||{};
-  if(t.id==="charSelect"){ switchChar(t.value); return; }
-  if(t.id==="classSelect"){ onClassChange(); return; }
-  // charInfo 的数值字段可能被公式或 minLevel 依赖，改完整表重渲染
-  if(d.field !== undefined && d.field.startsWith("field:") && t.type === "number"){
-    const key = d.field.slice(6);
+APP_ROOT.addEventListener("change", e => {
+  const char = activeChar();
+  const t = e.target, d = t.dataset || {};
+  if(t.id === "charSelect"){ switchChar(t.value); return; }
+  if(t.id === "classSelect"){ onClassChange(); return; }
+  if(d.fieldScope === "field" && d.fieldKey !== undefined && t.type === "number"){
+    const key = d.fieldKey;
     if(headerFor(getClass(char.classId)).charInfo.some(f => f.id === key)){
       renderPlaybook(); return;
     }
   }
-  if(d.plain && d.plain.startsWith("choice:")){
-    const [, areaKey, key] = d.plain.split(":");
-    let arr = plainGet(areaKey, key, []);
+  if(d.plainOp === "choice"){
+    let arr = plainGet(d.areaKey, d.key, []);
     if(t.checked){ if(!arr.includes(t.value)) arr.push(t.value); }
     else { arr = arr.filter(x => x !== t.value); }
-    plainSet(areaKey, key, arr);
+    plainSet(d.areaKey, d.key, arr);
     save(); return;
   }
 
-  // moveList toggle 事件
-  if(d.movelistToggle!==undefined){
-    const i = d.movelistToggle.indexOf(":");
-    toggleMoveListMove(d.movelistToggle.slice(0, i), d.movelistToggle.slice(i + 1), t.checked);
+  if(d.movelistOp === "toggle"){
+    toggleMoveListMove(d.areaKey, d.moveKey, t.checked);
     return;
   }
-  if(d.movelistGroup!==undefined){
-    const [areaKey, groupKey] = d.movelistGroup.split(":");
-    toggleMoveListGroup(areaKey, groupKey, t.checked);
+  if(d.movelistOp === "groupToggle"){
+    toggleMoveListGroup(d.areaKey, d.groupKey, t.checked);
     return;
   }
-  
-  if(d.movebox!==undefined){
-    const key=d.movebox, idx=parseInt(d.box)||0;
-    const ref=boxReg[key];
+
+  if(d.movebox !== undefined){
+    const key = d.movebox, idx = parseInt(d.box) || 0;
+    const ref = STATE.boxReg[key];
     if(ref){
       ref.set(toggleTextBox(ref.get(), idx));
       renderPlaybook(); save();
@@ -2423,68 +2670,31 @@ APP_ROOT.addEventListener("change", e=>{
   }
 });
 
-// 数字框的步进箭头。dir 为 +1 / -1，声明了 min/max 就夹住。
-// 从当前显示值起步：metrics 字段值为空时显示的是公式算出的默认值，
-// 不从那个值开始加减会跳回 0。
-function stepField(spec){
-  const i = spec.indexOf(":"), j = spec.lastIndexOf(":");
-  const scope = spec.slice(0, i);
-  const key = spec.slice(i + 1, j);
-  const dir = parseInt(spec.slice(j + 1), 10) || 0;
-  const header = headerFor(getClass(char.classId));
-
-  let def, cur;
-  if(scope === "stat"){
-    def = header.stats.items.find(s => s.id === key);
-    cur = statValue(key, header) || 0;
-  } else {
-    def = header.charInfo.concat(header.metrics.fields).find(f => f.id === key);
-    cur = shownFieldValue(def, key);
-  }
-  if(!def) return;
-
-  let next = (parseInt(cur, 10) || 0) + dir;
-  if(def.min !== undefined) next = Math.max(parseInt(def.min, 10), next);
-  if(def.max !== undefined) next = Math.min(parseInt(def.max, 10), next);
-
-  if(scope === "stat") char.stats[key] = next;
-  else char.fields[key] = next;
-  renderPlaybook(); save();
-}
-// 字段当前显示的值：空值回退到公式或 default 算出的默认值
-function shownFieldValue(def, key){
-  const raw = char.fields[key];
-  if(raw !== undefined && raw !== "" && raw !== 0) return raw;
-  return def ? defaultFieldValue(def) : 0;
-}
-
-// select 字段的下拉弹层
 function closeSelectMenus(except){
   $qa(".sel-menu").forEach(m => {
     if(m !== except) m.classList.add("hidden");
   });
 }
-APP_ROOT.addEventListener("keydown", e=>{
+APP_ROOT.addEventListener("keydown", e => {
   if(e.key === "Escape") closeSelectMenus();
 });
 
-APP_ROOT.addEventListener("click", e=>{
-  const t=e.target, d=t.dataset||{};
-  // 点到弹层外面就收起来（点 caret 或选项时在 .sel-wrap 内，不受影响）
+APP_ROOT.addEventListener("click", e => {
+  const char = activeChar();
+  const t = e.target, d = t.dataset || {};
   if(!t.closest(".sel-wrap")) closeSelectMenus();
-  // 角色簿面板：行内按钮优先，行空白处切换
-  if(d.rosterName!==undefined){ return; }   // 点名字输入框时不触发切换
-  if(d.rosterImport!==undefined){ importCharIntoSlot(d.rosterImport); return; }
-  if(d.rosterExport!==undefined){ exportCharRecord(d.rosterExport); return; }
-  if(d.rosterDel!==undefined){
-    const rec = roster.find(r => r.id === d.rosterDel);
+  if(d.rosterName !== undefined){ return; }
+  if(d.rosterImport !== undefined){ importCharIntoSlot(d.rosterImport); return; }
+  if(d.rosterExport !== undefined){ exportCharRecord(d.rosterExport); return; }
+  if(d.rosterDel !== undefined){
+    const rec = STATE.roster.find(r => r.id === d.rosterDel);
     if(rec && confirm("确定删除「" + rosterLabel(rec) + "」？")) deleteChar(d.rosterDel);
     return;
   }
   const rs = t.closest("[data-roster-switch]");
   if(rs){ switchChar(rs.dataset.rosterSwitch); return; }
-  if(d.introToggle!==undefined){ introCollapsed = !introCollapsed; renderPlaybook(); save(); return; }
-  if(d.fieldMenu!==undefined){
+  if(d.introToggle !== undefined){ STATE.introCollapsed = !STATE.introCollapsed; renderPlaybook(); save(); return; }
+  if(d.fieldMenu !== undefined){
     const menu = t.parentNode.querySelector(".sel-menu");
     if(menu){
       const willOpen = menu.classList.contains("hidden");
@@ -2493,267 +2703,112 @@ APP_ROOT.addEventListener("click", e=>{
     }
     return;
   }
-  if(d.fieldPick!==undefined){
+  if(d.fieldPick !== undefined){
     char.fields[d.fieldPick] = d.val;
     renderPlaybook(); save(); return;
   }
-  if(d.fieldStep!==undefined){ stepField(d.fieldStep); return; }
-  if(d.setformula!==undefined){ applyFormula(d.setformula); return; }
-  if(d.ruleDel!==undefined){ removeRule(+d.ruleDel); return; }
-  if(d.ruleReload!==undefined){ reloadRule(+d.ruleReload); return; }
-  if(t.closest("[data-ref-tab]")){ refTab=t.closest("[data-ref-tab]").dataset.refTab; renderRef(); save(); return; }
-  if(d.imp!==undefined){ importSearchItem(+d.imp); return; }
-  // 标记按钮：点一次进下一档，到顶回 0
-  if(d.state!==undefined){
+  if(d.fieldStep !== undefined){ stepField(d.fieldScope, d.fieldKey, d.fieldStep); return; }
+  if(d.setformula !== undefined){ applyFormula(d.setformula); return; }
+  if(d.ruleDel !== undefined){ removeRule(+d.ruleDel); return; }
+  if(d.ruleReload !== undefined){ reloadRule(+d.ruleReload); return; }
+  if(t.closest("[data-ref-tab]")){ STATE.refTab = t.closest("[data-ref-tab]").dataset.refTab; renderRef(); save(); return; }
+  if(d.imp !== undefined){ importSearchItem(+d.imp); return; }
+  if(d.state !== undefined){
     const flag = headerFor(getClass(char.classId)).stats.flags.find(c => c.id === d.state);
     if(!flag) return;
     const cur = char.states[d.state] || 0;
     char.states[d.state] = (cur + 1) % stateCount(flag);
     renderPlaybook(); save(); return;
   }
-  // charInfo 的轨道字段：点第 k 格即设为 k 或 k+1
-  if(d.fieldTrack!==undefined){
-    const i = d.fieldTrack.lastIndexOf(":");
-    const key = d.fieldTrack.slice(0, i);
-    const k = parseInt(d.fieldTrack.slice(i + 1), 10);
+  if(d.fieldTrack !== undefined){
+    const key = d.fieldTrack;
+    const k = parseInt(d.idx, 10);
     const cur = char.fields[key] || 0;
     char.fields[key] = (k < cur) ? k : (k + 1);
     renderPlaybook(); save(); return;
   }
-  if(d.plain && d.plain.startsWith("track:")){
-    const parts = d.plain.split(":");
-    const areaKey = parts[1], key = parts[2];
-    const gi = parseInt(parts[3], 10), zeroIndex = parseInt(parts[4], 10);
-    const dual = parts[5] === "1";
+  if(d.plainOp === "track"){
+    const areaKey = d.areaKey, key = d.key;
+    const gi = parseInt(d.gi, 10), zeroIndex = parseInt(d.zero, 10);
+    const dual = d.dual === "1";
     const raw = plainGet(areaKey, key, 0);
     const d0 = gi - zeroIndex;
     if(dual){
-      const obj = (raw && typeof raw === 'object') ? raw : {};
+      const obj = (raw && typeof raw === "object") ? raw : {};
       let left = obj.left || 0, right = obj.right || 0;
       if(d0 >= 0){ const t = d0 + 1; right = (right >= t) ? t - 1 : t; }
       else { const t = -d0; left = (left >= t) ? t - 1 : t; }
       plainSet(areaKey, key, {left, right});
     } else {
-      const cur = typeof raw === 'number' ? raw : 0;
+      const cur = typeof raw === "number" ? raw : 0;
       const nv = d0 >= 0 ? (d0 < cur ? d0 : d0 + 1) : (d0 >= cur ? d0 + 1 : d0);
       plainSet(areaKey, key, nv);
     }
     renderPlaybook(); save(); return;
   }
-  if(d.plain && d.plain.startsWith("igadd:")){
-    const [, areaKey, key] = d.plain.split(":");
-    const arr = plainGet(areaKey, key, []);
+  if(d.plainOp === "igadd"){
+    const arr = plainGet(d.areaKey, d.key, []);
     if(Array.isArray(arr)) arr.push("");
     renderPlaybook(); save(); return;
   }
-  if(d.plain && d.plain.startsWith("igdel:")){
-    const [, areaKey, key, i] = d.plain.split(":");
-    const arr = plainGet(areaKey, key, []);
-    if(Array.isArray(arr)) arr.splice(+i, 1);
+  if(d.plainOp === "igdel"){
+    const arr = plainGet(d.areaKey, d.key, []);
+    if(Array.isArray(arr)) arr.splice(+d.idx, 1);
     renderPlaybook(); save(); return;
   }
-  if(d.area!==undefined){
-    const parts = d.area.split(":");
-    const op = parts[0], areaKey = parts[1];
-    // 选项文本可能含冒号，整段取回
-    const i = op === "opt" ? parts.slice(2).join(":") : parts[2];
+  if(d.areaOp !== undefined){
+    const op = d.areaOp, areaKey = d.areaKey;
     const data = char.areaData && char.areaData[areaKey];
     if(!data) return;
-    if(op === "opt"){ data.text = (data.text ? data.text + "\n" : "") + i; }
-    else if(op === "xadd"){ (data.extra = data.extra || []).push({name:"", value:0}); }
-    else if(op === "xdel"){ data.extra.splice(+i, 1); }
+    if(op === "opt"){ data.text = (data.text ? data.text + "\n" : "") + d.val; }
+    else if(op === "xadd"){ (data.extra = data.extra || []).push({name: "", value: null}); }
+    else if(op === "xdel"){ data.extra.splice(+d.idx, 1); }
     else return;
     renderPlaybook(); save(); return;
   }
 
-  // moveList 事件处理
-  if(d.movelistAction!==undefined){
-    const [areaKey, action, targetGroup] = d.movelistAction.split(":");
-    if(action === "addMove"){
-      addMoveToMoveList(areaKey, targetGroup || null);
-    } else if(action === "addGroup"){
-      addGroupToMoveList(areaKey);
+  if(d.movelistOp === "action"){
+    if(d.action === "addMove"){
+      addMoveToMoveList(d.areaKey, d.groupKey || null);
+    } else if(d.action === "addGroup"){
+      addGroupToMoveList(d.areaKey);
     }
     renderPlaybook(); save(); return;
   }
-  if(d.movelistDel!==undefined){
-    deleteMoveFromMoveList(d.movelistDel);
+  if(d.movelistOp === "del"){
+    deleteMoveFromMoveList(d.areaKey, d.moveKey);
     renderPlaybook(); save(); return;
   }
-  if(d.movelistGroupDel!==undefined){
-    const [areaKey, groupKey] = d.movelistGroupDel.split(":");
-    deleteGroupFromMoveList(areaKey, groupKey);
+  if(d.movelistOp === "groupDel"){
+    deleteGroupFromMoveList(d.areaKey, d.groupKey);
     renderPlaybook(); save(); return;
   }
 });
 
-// moveList 操作函数
-function customGroupStore(areaKey){
-  if(!char.moveListGroups) char.moveListGroups = {};
-  if(!char.moveListGroups[areaKey]) char.moveListGroups[areaKey] = [];
-  return char.moveListGroups[areaKey];
-}
-
-// 确保 targetGroup 存在：模板里没有、自定义里也没有时，就建一个同 key 的分组
-function ensureMoveListGroup(areaKey, groupKey, label){
-  if(!groupKey) return null;
-  const cls = getClass(char.classId);
-  const area = cls ? getAreaHeader(areaKey, cls) : null;
-  const inTemplate = ((area && area.groups) || []).some(g => g.key === groupKey);
-  if(inTemplate) return groupKey;
-  const store = customGroupStore(areaKey);
-  if(!store.some(g => g.key === groupKey)) store.push({key:groupKey, label:(label !== undefined ? label : groupKey), moves:[]});
-  return groupKey;
-}
-
-function addMoveToMoveList(areaKey, targetGroup){
-  const groupKey = ensureMoveListGroup(areaKey, targetGroup);
-  moveListCustomMoves(areaKey).push({id:uid(), name:"", text:"", group:groupKey || null});
-}
-
-function addGroupToMoveList(areaKey){
-  customGroupStore(areaKey).push({key:uid(), label:"", moves:[]});
-}
-
-function deleteMoveFromMoveList(key){
-  const [areaKey, id] = key.split(":");
-  const custom = moveListCustomMoves(areaKey);
-  const i = custom.findIndex(m => m.id === id);
-  if(i === -1) return;
-  // 连带清掉它的勾选
-  const sel = moveListSelections(areaKey);
-  const si = sel.indexOf(moveSelKey(custom[i]));
-  if(si !== -1) sel.splice(si, 1);
-  custom.splice(i, 1);
-}
-
-function deleteGroupFromMoveList(areaKey, groupKey){
-  if(!char.moveListGroups || !char.moveListGroups[areaKey]) return;
-  const groups = char.moveListGroups[areaKey];
-  if(!groups) return;
-  const i = groups.findIndex(g => g.key === groupKey);
-  if(i === -1) return;
-  // 连带删掉该分组下的自定义动作，并清理勾选与分组名
-  const custom = moveListCustomMoves(areaKey);
-  const sel = moveListSelections(areaKey);
-  for(let j = custom.length - 1; j >= 0; j--){
-    if(custom[j].group !== groupKey) continue;
-    const si = sel.indexOf(moveSelKey(custom[j]));
-    if(si !== -1) sel.splice(si, 1);
-    custom.splice(j, 1);
-  }
-  (groups[i].moves || []).forEach(m => {
-    const si = sel.indexOf(moveSelKey(m));
-    if(si !== -1) sel.splice(si, 1);
-  });
-  groups.splice(i, 1);
-  const gi = sel.indexOf(groupKey);
-  if(gi !== -1) sel.splice(gi, 1);
-  if(char.moveListGroupNames) delete char.moveListGroupNames[`${areaKey}::${groupKey}`];
-}
-
-// 获取区域的自定义 groups
-function moveListCustomGroups(areaKey){
-  if(!char.moveListGroups) return [];
-  return char.moveListGroups[areaKey] || [];
-}
-
-function toggleMoveListMove(areaKey, selKey, checked){
-  const sel = moveListSelections(areaKey);
-  const all = collectMovesInArea(areaKey);
-  const move = all.find(m => moveSelKey(m) === selKey);
-  if(checked){
-    if(!sel.includes(selKey)) sel.push(selKey);
-    // 处理 replaces：勾选时移除被替代的动作（按名字找出对应的勾选键）
-    if(move) repList(move).forEach(r => {
-      all.filter(m => m.name === r).forEach(m => {
-        const i = sel.indexOf(moveSelKey(m));
-        if(i !== -1) sel.splice(i, 1);
-      });
-    });
-  } else {
-    const i = sel.indexOf(selKey);
-    if(i !== -1) sel.splice(i, 1);
-    // 处理 requires：取消时移除依赖它的动作（requires 按动作名引用）
-    const name = move ? move.name : selKey;
-    for(let j = sel.length - 1; j >= 0; j--){
-      const dep = all.find(m => moveSelKey(m) === sel[j]);
-      if(dep && reqList(dep).includes(name)) sel.splice(j, 1);
-    }
-  }
-  renderPlaybook(); save();
-}
-
-function toggleMoveListGroup(areaKey, groupKey, checked){
-  const sel = moveListSelections(areaKey);
-  if(checked){
-    if(!sel.includes(groupKey)) sel.push(groupKey);
-  } else {
-    const i = sel.indexOf(groupKey);
-    if(i !== -1) sel.splice(i, 1);
-  }
-  renderPlaybook(); save();
-}
-
-// 编辑动作的名称/正文：自定义动作直接改自身，内置动作写入角色数据的覆盖表
-// 自定义动作的勾选以 id 为键，改名不影响勾选
-function updateMoveListField(areaKey, idOrName, field, value){
-  const mv = moveListCustomMoves(areaKey).find(m => m.id === idOrName);
-  if(mv){ mv[field] = value; return; }
-  const store = field === "name" ? "moveListNames" : "moveListTexts";
-  if(!char[store]) char[store] = {};
-  char[store][`${areaKey}::${idOrName}`] = value;
-}
-
-function updateMoveListGroupName(areaKey, groupKey, value){
-  if(!char.moveListGroupNames) char.moveListGroupNames = {};
-  char.moveListGroupNames[`${areaKey}::${groupKey}`] = value;
-}
-
-
-function collectMovesInArea(areaKey){
-  const cls = getClass(char.classId);
-  const area = getAreaHeader(areaKey, cls);
-  if(!area || area.type !== "moveList") return [];
-  let all = [];
-  (area.groups || []).forEach(g => { all = all.concat(g.moves || []); });
-  all = all.concat(area.moves || []);
-  all = all.concat(moveListCustomMoves(areaKey));
-  return all;
-}
-
-// 自定义动作按角色存储在 char.moveListMoves[areaKey]
-function moveListCustomMoves(areaKey){
-  if(!char.moveListMoves) char.moveListMoves = {};
-  if(!char.moveListMoves[areaKey]) char.moveListMoves[areaKey] = [];
-  return char.moveListMoves[areaKey];
-}
-
 function bind(){
-  $id("btnMode").addEventListener("click", ()=>{
+  $id("btnMode").addEventListener("click", () => {
     const ds = refDetailsState();
-    mode = mode==="edit" ? "view" : "edit";
+    STATE.mode = STATE.mode === "edit" ? "view" : "edit";
     renderPlaybook();
     renderRef();
     restoreRefDetails(ds);
     save();
   });
-  $id("charSelect").addEventListener("change", e => { switchChar(e.target.value); });
   $id("btnAddChar").addEventListener("click", addNewChar);
-  $id("btnRosterPanel").addEventListener("click", ()=>{
+  $id("btnRosterPanel").addEventListener("click", () => {
     $id("rosterPanel").classList.toggle("hidden");
     renderRosterPanel();
   });
-  $id("btnImportRules").addEventListener("click", ()=>$id("fileRules").click());
+  $id("btnImportRules").addEventListener("click", () => $id("fileRules").click());
   $id("fileRules").addEventListener("change", importRules);
-  $id("btnRulesPanel").addEventListener("click", ()=>{
+  $id("btnRulesPanel").addEventListener("click", () => {
     $id("rulesPanel").classList.toggle("hidden");
   });
   $id("btnClearRules").addEventListener("click", clearRules);
-  $id("btnPrint").addEventListener("click", ()=>{
-    const prev=mode; mode="view"; renderPlaybook();
-    const restore=()=>{ mode=prev; renderPlaybook(); window.removeEventListener("afterprint",restore); };
-    window.addEventListener("afterprint",restore);
+  $id("btnPrint").addEventListener("click", () => {
+    const prev = STATE.mode; STATE.mode = "view"; renderPlaybook();
+    const restore = () => { STATE.mode = prev; renderPlaybook(); window.removeEventListener("afterprint", restore); };
+    window.addEventListener("afterprint", restore);
     window.print();
   });
 
@@ -2761,7 +2816,7 @@ function bind(){
   $id("btnRosterNew").addEventListener("click", addNewChar);
   $id("btnRosterImport").addEventListener("click", importBinder);
   $id("btnRosterExport").addEventListener("click", exportBinder);
-  $id("btnClearRoster").addEventListener("click", ()=>{
+  $id("btnClearRoster").addEventListener("click", () => {
     if(confirm("确定清空整个角色簿（删除全部角色）？")) clearRoster();
   });
 
@@ -2827,76 +2882,63 @@ function bind(){
   });
 }
 
-// ============ 导出 / 导入 ============
+/* ============ 导出 / 导入 ============ */
 function downloadJSON(payload, filename){
   const text = JSON.stringify(payload, null, 2);
-  const blob = new Blob([text], {type:"application/json"});
+  const blob = new Blob([text], {type: "application/json"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = filename;
   a.click();
   URL.revokeObjectURL(a.href);
 }
-
-// 导出单个角色（按记录 id）
 function exportCharRecord(id){
-  const rec = roster.find(r => r.id === id);
+  const rec = STATE.roster.find(r => r.id === id);
   if(!rec) return;
   const prefix = isDefaultRosterName(rec.name) ? "" : rec.name.trim();
-  downloadJSON({kind:"dw-card-export", version:5, name: rec.name, character:pruneChar(rec.char), custom:pruneCustom(customData), exportedAt:new Date().toISOString()},
+  downloadJSON({kind: "dw-card-export", version: 5, name: rec.name, character: pruneChar(rec.char), custom: pruneCustom(STATE.customData), exportedAt: new Date().toISOString()},
     (prefix ? prefix + "-" : "") + "角色卡.json");
 }
-
-// 整册导出（备份 / 跨机器迁移）
 function exportBinder(){
-  downloadJSON({kind:"dw-binder-export", version:1,
-    characters: roster.map(r => ({id:r.id, name:r.name, char:pruneChar(r.char)})),
-    custom: pruneCustom(customData), exportedAt: new Date().toISOString()},
+  downloadJSON({kind: "dw-binder-export", version: 1,
+    characters: STATE.roster.map(r => ({id: r.id, name: r.name, char: pruneChar(r.char)})),
+    custom: pruneCustom(STATE.customData), exportedAt: new Date().toISOString()},
     "角色簿-整册.json");
 }
-
 function readJSONFile(f, cb){
   const reader = new FileReader();
   reader.onload = () => {
-    try{ cb(JSON.parse(String(reader.result||"")), null); }
+    try{ cb(JSON.parse(String(reader.result || "")), null); }
     catch(err){ cb(null, err); }
   };
   reader.readAsText(f);
 }
-
-// 从单角色文件里抽出 char + classes；不是单角色则返回 null
 function extractChar(data){
   if(data && data.kind === "dw-card-export" && isObj(data.character)){
     return {name: data.name || "", char: data.character, classes: (data.custom && data.custom.classes) || []};
   }
   return null;
 }
-
 function appendCharRecord(name, charObj, classes){
   if(classes && classes.length) mergeClasses(classes);
   const c = Object.assign(defaultChar(), charObj);
   const rec = {id: uid(), name: (name && name.trim()) || defaultRosterName(), char: c};
-  roster.unshift(rec);   // 导入的角色也插到顶部
-  activeId = rec.id;
-  char = rec.char;
+  STATE.roster.unshift(rec);
+  STATE.activeId = rec.id;
   normalizeChar();
   afterRosterChange();
 }
-
-// 应用整册文件（替换名册）。返回 true 表示"是整册文件（已处理或用户取消）"，false 表示不是整册。
 function applyBinder(data){
   if(!data || data.kind !== "dw-binder-export" || !Array.isArray(data.characters)) return false;
   if(!confirm("将用整册文件替换当前名册（共 " + data.characters.length + " 个角色）？")) return true;
-  roster = data.characters.map(r => ({id:(r&&r.id)||uid(), name:(r&&r.name)||"", char:Object.assign(defaultChar(), (r&&r.char)||{})}));
-  if(data.custom && Array.isArray(data.custom.classes)) customData.classes = data.custom.classes;
+  STATE.roster = data.characters.map(r => ({id: (r && r.id) || uid(), name: (r && r.name) || "", char: Object.assign(defaultChar(), (r && r.char) || {})}));
+  if(data.custom && Array.isArray(data.custom.classes)) STATE.customData.classes = data.custom.classes;
   normalizeCustomData();
-  activeId = null;
+  STATE.activeId = null;
   ensureChar();
   afterRosterChange();
   return true;
 }
-
-// 拖放 / 追加导入：单角色追加、整册替换、纯职业数据合并
 function importCharFile(f){
   if(!f) return;
   readJSONFile(f, (data, err) => {
@@ -2908,8 +2950,6 @@ function importCharFile(f){
     alert("无法识别的角色文件。");
   });
 }
-
-// 角色簿「整册导入」按钮：文件选择器 + 整册替换
 function importBinder(){
   const input = document.createElement("input");
   input.type = "file";
@@ -2924,10 +2964,8 @@ function importBinder(){
   };
   input.click();
 }
-
-// 行内「导入」：覆盖某个角色槽位
 function importCharIntoSlot(id){
-  const rec = roster.find(r => r.id === id);
+  const rec = STATE.roster.find(r => r.id === id);
   if(!rec) return;
   const input = document.createElement("input");
   input.type = "file";
@@ -2944,8 +2982,7 @@ function importCharIntoSlot(id){
         rec.char = c;
         if(ex.name && ex.name.trim()) rec.name = ex.name;
         if(ex.classes && ex.classes.length) mergeClasses(ex.classes);
-        if(rec.id === activeId){ char = rec.char; }
-        normalizeChar();
+        normalizeChar(rec.char);
         afterRosterChange();
       }
     });
@@ -2953,165 +2990,23 @@ function importCharIntoSlot(id){
   input.click();
 }
 
-function effectiveRules(){
-  return ruleStack.reduce((acc, layer) => deepMerge(acc, layer.data), {});
-}
-function applyEffective(){
+/* ============ 启动 ============ */
+function init(){
+  loadRules();
   applyData(effectiveRules());
-  ensureChar();
-  if(!DW_DATA || !DW_DATA.classes || !DW_DATA.classes.length){
+  load();
+  if(!RULES.data || !RULES.data.classes || !RULES.data.classes.length){
     renderNoRules();
-    save();
+    bind();
     return;
   }
-  renderCharSelect(); renderClassSelect(); renderPlaybook(); renderRef(); renderRosterPanel(); save();
-}
-function checkAffected(after){
-  const items = [];
-  const cls = (after.classes||[]).find(c=>c.id===char.classId);
-  if(!cls){
-    if(char.classId) items.push(`· 当前${getClassLabel()}「${char.classId}」`);
-    return items;
-  }
-  // 逐个 moveList 区域比对：移除后规则 + 自定义数据里是否还存在该条目
-  const areas = (after.meta && after.meta.areas) || {};
-  for(const areaKey of Object.keys(char.moveListSelections || {})){
-    const sel = char.moveListSelections[areaKey] || [];
-    if(!sel.length) continue;
-    const base = areas[areaKey];
-    const override = (cls.areas && cls.areas[areaKey]) || {};
-    const area = deepMerge(base, override);
-    const title = area.title || areaKey;
-    const label = n => (char.moveListGroupNames && char.moveListGroupNames[`${areaKey}::${n}`]) || n;
-
-    if(!area || area.type !== "moveList"){
-      sel.forEach(n => items.push("· "+title+"「"+label(n)+"」"));
-      continue;
-    }
-    // 有效的勾选键：分组用 key，动作用 moveSelKey
-    const keys = [];
-    (area.groups||[]).forEach(g => { keys.push(g.key); (g.moves||[]).forEach(m => keys.push(moveSelKey(m))); });
-    (area.moves||[]).forEach(m => keys.push(moveSelKey(m)));
-    moveListCustomGroups(areaKey).forEach(g => keys.push(g.key));
-    moveListCustomMoves(areaKey).forEach(m => keys.push(moveSelKey(m)));
-    sel.forEach(n => { if(!keys.includes(n)) items.push("· "+title+"「"+label(n)+"」"); });
-  }
-  return items;
-}
-function confirmRuleChange(actionName, layerName, newStack){
-  const after = newStack.reduce((acc, l) => deepMerge(acc, l.data), {});
-  const affected = checkAffected(after);
-  let msg = "确定" + actionName + "「" + layerName + "」？";
-  if(affected.length) msg = "检测到" + actionName + "后你角色卡里的以下条目可能受影响：\n\n" + affected.join("\n") + "\n\n确定" + actionName + "？";
-  return confirm(msg);
-}
-function removeRule(index){
-  const layer = ruleStack[index];
-  if(!layer) return;
-  const afterStack = ruleStack.filter((_,i)=>i!==index);
-  if(!confirmRuleChange("移除", layer.name, afterStack)) return;
-  ruleStack = afterStack;
-  saveRules();
-  applyEffective();
-  renderRulesPanel();
-}
-function reloadRule(index){
-  const layer = ruleStack[index];
-  if(!layer) return;
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.accept = '.json';
-  input.onchange = e => {
-    const f = e.target.files[0];
-    if(!f) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try{
-        const newData = JSON.parse(String(reader.result||""));
-        const tempStack = ruleStack.map((l, i) => i === index ? {name: f.name, data: newData} : l);
-        if(!confirmRuleChange("重载", layer.name, tempStack)) return;
-        ruleStack[index] = {name: f.name, data: newData};
-        saveRules();
-        applyEffective();
-        renderRulesPanel();
-      }catch(err){ alert("规则 JSON 解析失败："+err.message); }
-    };
-    reader.readAsText(f);
-  };
-  input.click();
-}
-function clearRules(){
-  if(ruleStack.length && !confirm("确定清空整个规则栈（移除全部 "+ruleStack.length+" 层）？")) return;
-  ruleStack = [];
-  saveRules();
-  applyData(null);
-  renderNoRules();
-  save();
-}
-function importRulesFile(f){
-  if(!f) return;
-  const reader=new FileReader();
-  reader.onload=()=>{
-    try{
-      const data=JSON.parse(String(reader.result||""));
-      if(ruleStack.length === 0 && (!data || !data.classes || !data.classes.length)){
-        alert("第一份导入的规则（底层）应包含 classes 数组。"); return;
-      }
-      ruleStack.push({name: f.name, data});
-      saveRules();
-      applyEffective();
-      renderRulesPanel();
-    }catch(err){ alert("规则 JSON 解析失败："+err.message); }
-  };
-  reader.readAsText(f);
-}
-function importRules(e){
-  importRulesFile(e.target.files[0]);
-  e.target.value="";
-}
-
-function renderRulesPanel(){
-  const list = $id("rulesList");
-  if(!list) return;
-  if(!ruleStack.length){
-    list.innerHTML = '<div class="hint">（空）尚无规则，请点「📥 导入规则」导入底层规则。</div>';
-  } else {
-    list.innerHTML = ruleStack.map((layer, i) => ({layer, i})).reverse().map(({layer, i}) =>
-      `<div class="rule-layer"><span class="rule-layer-name">${esc(layer.name)}</span>${i===0?'<span class="rule-tag">底层</span>':''}<button class="x" data-rule-reload="${i}" title="重新加载该层">⟳</button><button class="x" data-rule-del="${i}" title="撤销该层">✕</button></div>`
-    ).join("");
-  }
-}
-
-function renderNoRules(){
-  $id("playbook").innerHTML = '<div class="empty">⚠️ 未加载规则<br><br>请点「📥 导入规则」导入第一份规则 JSON（底层，需包含 classes）。之后可继续导入规则包叠加。</div>';
-  const sel = $id("classSelect");
-  if(sel) sel.innerHTML = `<option value="">—— 选择${esc(getClassLabel())} ——</option>`;
   renderCharSelect();
+  renderClassSelect();
+  renderPlaybook();
   renderRef();
+  bind();
   renderRulesPanel();
   renderRosterPanel();
-}
-
-function init(){
-  const start = () => {
-    loadRules();
-    applyData(effectiveRules());
-    load();
-    if(!DW_DATA || !DW_DATA.classes || !DW_DATA.classes.length){
-      renderNoRules();
-      bind();
-      return;
-    }
-    renderCharSelect();
-    renderClassSelect();
-    renderPlaybook();
-    renderRef();
-    bind();
-    renderRulesPanel();
-    renderRosterPanel();
-  };
-
-  start();
 }
 init();
 </script>

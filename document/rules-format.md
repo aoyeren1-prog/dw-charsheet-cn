@@ -70,7 +70,7 @@
 | `label` | string | 否 | 显示名，省略时显示 `id` |
 | `type` | string | 是 | `text` / `number` / `select` / `track` |
 | `min` / `max` | number | 否 | `number` 的范围，只约束步进箭头，手输不拦 |
-| `default` | any | 否 | 初值；省略时 number/track 为 0，text/select 为空串 |
+| `default` | any | 否 | 初值；省略时 `track` 为 0，`number` 保持为空（`0` 作为有效值正常保留），`text`/`select` 为空串 |
 | `view` | string | 否 | `"editable"` 时查看模式下仍可改（常用于当前生命、XP） |
 | `flex` | number | 否 | 基准宽 `--info-w` 的倍数（**注意**：不是 CSS flex 权重） |
 | `slots` | number | 否 | 仅 `track` 类型：格数 |
@@ -213,7 +213,7 @@
 
 ### meta.areas
 
-区域定义对象，键为区域 key，值为区域配置。支持五种类型。
+区域定义对象，键为区域 key，值为区域配置。支持三种类型。
 
 **通用字段**：
 
@@ -355,7 +355,7 @@
   "type": "plain",
   "elements": [
     {"type": "text", "value": "选择你的外观："},
-    {"type": "choices", "key": "eyes", "label": "眼睛", "options": ["炯炯有神", "疲惫不堪"], "layout": "line"},
+    {"type": "choices", "key": "eyes", "label": "眼睛", "value": ["炯炯有神", "疲惫不堪"], "layout": "line"},
     {"type": "input", "key": "custom", "tip": "自定义外观"},
     {"type": "track", "key": "wealth", "label": "[[coin:货币]]", "value": [
       {"label": "穷"}, {"slots": 3}, {"label": "还行"}, {"slots": 2}, {"label": "富"}
@@ -376,7 +376,7 @@
 | `selectMoves` | boolean | 动作是否带勾选框（默认 false） |
 | `buttons` | array | 自定义按钮配置（可选） |
 | `viewSelect` | boolean | 若为true，该区域内的动作在查看模式下亦可勾选和取消勾选，且在不勾选时置灰而非隐藏（可选） |
-| `boundMove` | array | 绑定动作，当角色卡没有同名动作时，该区域不渲染（可选） |
+| `boundMove` | string | 绑定动作名，当角色卡没有同名动作时，该区域不渲染（可选） |
 | `color` | string | 动作色条颜色（CSS 颜色值，区域级兜底；可被 group / move 级覆盖） |
 | `exportArea` | string | 出口目标区域：该区域的动作被其他 playbook 导入时，落入此区域（缺省 = 原区域） |
 | `exportGroup` | string | 出口目标组：该区域的动作被其他 playbook 导入时，落入此组（缺省 = 原组） |
@@ -462,8 +462,7 @@
       "prompt": "选择你的武器（选择一项）：",
       "options": ["长剑 (近身, 1 重量)", "战斧 (近身, 挥舞, 1 重量)"]
     }
-  ],
-  "hints": ["你的武器外观有什么与众不同之处？"]
+  ]
 }
 ```
 
