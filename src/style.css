@@ -36,7 +36,7 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 .toolbar button.mode-btn{background:var(--accent2);color:var(--on-ink);border-color:var(--accent2);font-weight:600}
 
 /* ===== 规则栈面板 ===== */
-.rules-panel{background:var(--panel);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-direction:column;gap:8px;position:sticky;top:53px;z-index:99}
+.rules-panel{background:var(--panel);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-direction:column;gap:8px;position:sticky;top:53px;z-index:99;max-height:calc(100vh - 53px);overflow-y:auto}
 .rules-panel.hidden{display:none}
 .rules-panel-head{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.5px}
 .rules-list{display:flex;flex-direction:column;gap:4px}
@@ -47,7 +47,6 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 .rules-actions button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;font-size:12px}
 .rules-actions button:hover{background:var(--panel3)}
 /* ===== 角色簿列表 ===== */
-#rosterPanel{position:static;top:auto}
 .roster-item{cursor:pointer}
 .roster-item:hover{border-color:var(--accent2-line)}
 .roster-item.current{border-color:var(--accent);background:var(--panel3)}
