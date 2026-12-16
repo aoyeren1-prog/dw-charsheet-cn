@@ -153,18 +153,6 @@ function statValueByLabel(label){
   if(isFilled(cur)) return parseNumOrNull(cur);
   return def.default !== undefined ? parseNumOrNull(def.default) : null;
 }
-function applyFormula(target){
-  const char = activeChar();
-  const cls = getClass(char.classId);
-  if(!cls) return;
-  const field = headerFor(cls).metrics.fields.find(f => f.id === target);
-  const formula = field ? field.formula : (statDefByKey(target, cls) || {}).formula;
-  if(!formula) return;
-  const v = evalFormula(formula);
-  if(v != null) char.fields[target] = v;
-  renderPlaybook(); save();
-}
-
 function getAreaHeader(areaKey, cls){
   const cacheKey = (cls ? (cls.id || "") : "") + "\0" + areaKey;
   if(RULES.areaCache[cacheKey]) return RULES.areaCache[cacheKey];
@@ -219,27 +207,3 @@ function shownFieldValue(def, key){
   return def ? defaultFieldValue(def) : null;
 }
 
-function stepField(scope, key, dir){
-  const char = activeChar();
-  const delta = parseInt(dir, 10) || 0;
-  const header = headerFor(getClass(char.classId));
-
-  let def, cur;
-  if(scope === "stat"){
-    def = header.stats.items.find(s => s.id === key);
-    cur = statValue(key, header);
-  } else {
-    def = header.charInfo.concat(header.metrics.fields).find(f => f.id === key);
-    cur = shownFieldValue(def, key);
-  }
-  if(!def) return;
-
-  const base = parseNumOrNull(cur);
-  let next = (base === null ? 0 : base) + delta;
-  if(def.min !== undefined) next = Math.max(parseInt(def.min, 10), next);
-  if(def.max !== undefined) next = Math.min(parseInt(def.max, 10), next);
-
-  if(scope === "stat") char.stats[key] = next;
-  else char.fields[key] = next;
-  renderPlaybook(); save();
-}

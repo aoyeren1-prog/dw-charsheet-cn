@@ -45,6 +45,20 @@ function activeChar(){
   return rec ? rec.char : null;
 }
 
+/* ============ 区域 plain 数据（从 render_areas.js 下移，纯数据访问） ============ */
+function plainGet(areaKey, key, dflt){
+  const char = activeChar();
+  const a = char.areaData && char.areaData[areaKey];
+  const v = a ? a[key] : undefined;
+  return v === undefined ? dflt : v;
+}
+function plainSet(areaKey, key, val){
+  const char = activeChar();
+  if(!char.areaData) char.areaData = {};
+  if(!char.areaData[areaKey]) char.areaData[areaKey] = {};
+  char.areaData[areaKey][key] = val;
+}
+
 /* ============ 规则应用与配置解析 ============ */
 function applyData(data){
   RULES.data = data || {};
@@ -57,8 +71,6 @@ function applyData(data){
   if(!RULES.refSections.some(s => s.id === STATE.refTab)){
     STATE.refTab = RULES.refSections[0] ? RULES.refSections[0].id : null;
   }
-  buildTagMap();
-  buildSearchIndex();
 }
 
 function getClassLabel(){ return RULES.meta.classLabel || "职业"; }
@@ -114,16 +126,6 @@ function cssEsc(s){
   return String(s).replace(/["\\]/g, "\\$&");
 }
 function stateCount(c){ return Math.max(2, parseInt(c.states, 10) || 2); }
-function boundsAttr(f){
-  let out = "";
-  if(f.min !== undefined) out += ` min="${esc(f.min)}"`;
-  if(f.max !== undefined) out += ` max="${esc(f.max)}"`;
-  return out;
-}
-function numBounds(f){
-  if(f.min !== undefined || f.max !== undefined) return boundsAttr(f);
-  return ' min="-9999" max="99999"';
-}
 
 /* ============ 角色数据 ============ */
 function defaultChar(){
@@ -244,44 +246,6 @@ function ensureChar(){
   if(!STATE.roster.find(r => r.id === STATE.activeId)) STATE.activeId = STATE.roster[0].id;
   normalizeChar();
 }
-function afterRosterChange(){
-  renderCharSelect();
-  renderClassSelect();
-  renderPlaybook();
-  renderRef();
-  renderRosterPanel();
-  save();
-}
-function switchChar(id){
-  const rec = STATE.roster.find(r => r.id === id);
-  if(!rec || id === STATE.activeId) return;
-  STATE.activeId = id;
-  afterRosterChange();
-}
-function addNewChar(){
-  const rec = newCharRecord();
-  STATE.roster.unshift(rec);
-  STATE.activeId = rec.id;
-  normalizeChar();
-  afterRosterChange();
-}
-function deleteChar(id){
-  const rec = STATE.roster.find(r => r.id === id);
-  if(!rec) return;
-  STATE.roster.splice(STATE.roster.indexOf(rec), 1);
-  if(STATE.activeId === id){
-    if(!STATE.roster.length) STATE.roster.push(newCharRecord());
-    STATE.activeId = STATE.roster[0].id;
-    normalizeChar();
-  }
-  afterRosterChange();
-}
-function clearRoster(){
-  STATE.roster = [newCharRecord()];
-  STATE.activeId = STATE.roster[0].id;
-  normalizeChar();
-  afterRosterChange();
-}
 function mergeClasses(classes){
   const seen = new Set(STATE.customData.classes.map(x => x.id));
   STATE.customData.classes = STATE.customData.classes.concat((classes || []).filter(x => x && x.id && !seen.has(x.id)));
@@ -315,116 +279,4 @@ function load(){
 /* ============ 规则栈 ============ */
 function effectiveRules(){
   return STATE.ruleStack.reduce((acc, layer) => deepMerge(acc, layer.data), {});
-}
-function applyEffective(){
-  applyData(effectiveRules());
-  ensureChar();
-  if(!RULES.data || !RULES.data.classes || !RULES.data.classes.length){
-    renderNoRules();
-    save();
-    return;
-  }
-  renderCharSelect(); renderClassSelect(); renderPlaybook(); renderRef(); renderRosterPanel(); save();
-}
-function checkAffected(after){
-  const char = activeChar();
-  const items = [];
-  const cls = (after.classes || []).find(c => c.id === char.classId);
-  if(!cls){
-    if(char.classId) items.push(`· 当前${getClassLabel()}「${char.classId}」`);
-    return items;
-  }
-  const areas = (after.meta && after.meta.areas) || {};
-  for(const areaKey of Object.keys(char.moveListSelections || {})){
-    const sel = char.moveListSelections[areaKey] || [];
-    if(!sel.length) continue;
-    const base = areas[areaKey];
-    const override = (cls.areas && cls.areas[areaKey]) || {};
-    const area = deepMerge(base, override);
-    const title = area.title || areaKey;
-    const label = n => (char.moveListGroupNames && char.moveListGroupNames[`${areaKey}::${n}`]) || n;
-
-    if(!area || area.type !== "moveList"){
-      sel.forEach(n => items.push("· " + title + "「" + label(n) + "」"));
-      continue;
-    }
-    const keys = [];
-    (area.groups || []).forEach(g => { keys.push(g.key); (g.moves || []).forEach(m => keys.push(moveSelKey(m))); });
-    (area.moves || []).forEach(m => keys.push(moveSelKey(m)));
-    moveListCustomGroups(areaKey).forEach(g => keys.push(g.key));
-    moveListCustomMoves(areaKey).forEach(m => keys.push(moveSelKey(m)));
-    sel.forEach(n => { if(!keys.includes(n)) items.push("· " + title + "「" + label(n) + "」"); });
-  }
-  return items;
-}
-function confirmRuleChange(actionName, layerName, newStack){
-  const after = newStack.reduce((acc, l) => deepMerge(acc, l.data), {});
-  const affected = checkAffected(after);
-  let msg = "确定" + actionName + "「" + layerName + "」？";
-  if(affected.length) msg = "检测到" + actionName + "后你角色卡里的以下条目可能受影响：\n\n" + affected.join("\n") + "\n\n确定" + actionName + "？";
-  return confirm(msg);
-}
-function removeRule(index){
-  const layer = STATE.ruleStack[index];
-  if(!layer) return;
-  const afterStack = STATE.ruleStack.filter((_, i) => i !== index);
-  if(!confirmRuleChange("移除", layer.name, afterStack)) return;
-  STATE.ruleStack = afterStack;
-  saveRules();
-  applyEffective();
-  renderRulesPanel();
-}
-function reloadRule(index){
-  const layer = STATE.ruleStack[index];
-  if(!layer) return;
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = ".json";
-  input.onchange = e => {
-    const f = e.target.files[0];
-    if(!f) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try{
-        const newData = JSON.parse(String(reader.result || ""));
-        const tempStack = STATE.ruleStack.map((l, i) => i === index ? {name: f.name, data: newData} : l);
-        if(!confirmRuleChange("重载", layer.name, tempStack)) return;
-        STATE.ruleStack[index] = {name: f.name, data: newData};
-        saveRules();
-        applyEffective();
-        renderRulesPanel();
-      }catch(err){ alert("规则 JSON 解析失败：" + err.message); }
-    };
-    reader.readAsText(f);
-  };
-  input.click();
-}
-function clearRules(){
-  if(STATE.ruleStack.length && !confirm("确定清空整个规则栈（移除全部 " + STATE.ruleStack.length + " 层）？")) return;
-  STATE.ruleStack = [];
-  saveRules();
-  applyData(null);
-  renderNoRules();
-  save();
-}
-function importRulesFile(f){
-  if(!f) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    try{
-      const data = JSON.parse(String(reader.result || ""));
-      if(STATE.ruleStack.length === 0 && (!data || !data.classes || !data.classes.length)){
-        alert("第一份导入的规则（底层）应包含 classes 数组。"); return;
-      }
-      STATE.ruleStack.push({name: f.name, data});
-      saveRules();
-      applyEffective();
-      renderRulesPanel();
-    }catch(err){ alert("规则 JSON 解析失败：" + err.message); }
-  };
-  reader.readAsText(f);
-}
-function importRules(e){
-  importRulesFile(e.target.files[0]);
-  e.target.value = "";
 }

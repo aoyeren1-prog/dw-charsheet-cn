@@ -1,4 +1,200 @@
 /* ============ 事件处理、导出导入与启动 ============ */
+/* ===== 角色簿 / 规则栈编排（改状态 + 重渲染 + 存盘） ===== */
+function afterRosterChange(){
+  renderCharSelect();
+  renderClassSelect();
+  renderPlaybook();
+  renderRef();
+  renderRosterPanel();
+  save();
+}
+function switchChar(id){
+  const rec = STATE.roster.find(r => r.id === id);
+  if(!rec || id === STATE.activeId) return;
+  STATE.activeId = id;
+  afterRosterChange();
+}
+function addNewChar(){
+  const rec = newCharRecord();
+  STATE.roster.unshift(rec);
+  STATE.activeId = rec.id;
+  normalizeChar();
+  afterRosterChange();
+}
+function deleteChar(id){
+  const rec = STATE.roster.find(r => r.id === id);
+  if(!rec) return;
+  STATE.roster.splice(STATE.roster.indexOf(rec), 1);
+  if(STATE.activeId === id){
+    if(!STATE.roster.length) STATE.roster.push(newCharRecord());
+    STATE.activeId = STATE.roster[0].id;
+    normalizeChar();
+  }
+  afterRosterChange();
+}
+function clearRoster(){
+  STATE.roster = [newCharRecord()];
+  STATE.activeId = STATE.roster[0].id;
+  normalizeChar();
+  afterRosterChange();
+}
+
+/* 规则数据生效：写 RULES + 重建标签映射与搜索索引（buildTagMap/buildSearchIndex 属 render_ref） */
+function applyRulesData(data){
+  applyData(data);
+  buildTagMap();
+  buildSearchIndex();
+}
+function applyEffective(){
+  applyRulesData(effectiveRules());
+  ensureChar();
+  if(!RULES.data || !RULES.data.classes || !RULES.data.classes.length){
+    renderNoRules();
+    save();
+    return;
+  }
+  renderCharSelect(); renderClassSelect(); renderPlaybook(); renderRef(); renderRosterPanel(); save();
+}
+function checkAffected(after){
+  const char = activeChar();
+  const items = [];
+  const cls = (after.classes || []).find(c => c.id === char.classId);
+  if(!cls){
+    if(char.classId) items.push(`· 当前${getClassLabel()}「${char.classId}」`);
+    return items;
+  }
+  const areas = (after.meta && after.meta.areas) || {};
+  for(const areaKey of Object.keys(char.moveListSelections || {})){
+    const sel = char.moveListSelections[areaKey] || [];
+    if(!sel.length) continue;
+    const base = areas[areaKey];
+    const override = (cls.areas && cls.areas[areaKey]) || {};
+    const area = deepMerge(base, override);
+    const title = area.title || areaKey;
+    const label = n => (char.moveListGroupNames && char.moveListGroupNames[`${areaKey}::${n}`]) || n;
+
+    if(!area || area.type !== "moveList"){
+      sel.forEach(n => items.push("· " + title + "「" + label(n) + "」"));
+      continue;
+    }
+    const keys = [];
+    (area.groups || []).forEach(g => { keys.push(g.key); (g.moves || []).forEach(m => keys.push(moveSelKey(m))); });
+    (area.moves || []).forEach(m => keys.push(moveSelKey(m)));
+    moveListCustomGroups(areaKey).forEach(g => keys.push(g.key));
+    moveListCustomMoves(areaKey).forEach(m => keys.push(moveSelKey(m)));
+    sel.forEach(n => { if(!keys.includes(n)) items.push("· " + title + "「" + label(n) + "」"); });
+  }
+  return items;
+}
+function confirmRuleChange(actionName, layerName, newStack){
+  const after = newStack.reduce((acc, l) => deepMerge(acc, l.data), {});
+  const affected = checkAffected(after);
+  let msg = "确定" + actionName + "「" + layerName + "」？";
+  if(affected.length) msg = "检测到" + actionName + "后你角色卡里的以下条目可能受影响：\n\n" + affected.join("\n") + "\n\n确定" + actionName + "？";
+  return confirm(msg);
+}
+function removeRule(index){
+  const layer = STATE.ruleStack[index];
+  if(!layer) return;
+  const afterStack = STATE.ruleStack.filter((_, i) => i !== index);
+  if(!confirmRuleChange("移除", layer.name, afterStack)) return;
+  STATE.ruleStack = afterStack;
+  saveRules();
+  applyEffective();
+  renderRulesPanel();
+}
+function reloadRule(index){
+  const layer = STATE.ruleStack[index];
+  if(!layer) return;
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".json";
+  input.onchange = e => {
+    const f = e.target.files[0];
+    if(!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try{
+        const newData = JSON.parse(String(reader.result || ""));
+        const tempStack = STATE.ruleStack.map((l, i) => i === index ? {name: f.name, data: newData} : l);
+        if(!confirmRuleChange("重载", layer.name, tempStack)) return;
+        STATE.ruleStack[index] = {name: f.name, data: newData};
+        saveRules();
+        applyEffective();
+        renderRulesPanel();
+      }catch(err){ alert("规则 JSON 解析失败：" + err.message); }
+    };
+    reader.readAsText(f);
+  };
+  input.click();
+}
+function clearRules(){
+  if(STATE.ruleStack.length && !confirm("确定清空整个规则栈（移除全部 " + STATE.ruleStack.length + " 层）？")) return;
+  STATE.ruleStack = [];
+  saveRules();
+  applyRulesData(null);
+  renderNoRules();
+  save();
+}
+function importRulesFile(f){
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try{
+      const data = JSON.parse(String(reader.result || ""));
+      if(STATE.ruleStack.length === 0 && (!data || !data.classes || !data.classes.length)){
+        alert("第一份导入的规则（底层）应包含 classes 数组。"); return;
+      }
+      STATE.ruleStack.push({name: f.name, data});
+      saveRules();
+      applyEffective();
+      renderRulesPanel();
+    }catch(err){ alert("规则 JSON 解析失败：" + err.message); }
+  };
+  reader.readAsText(f);
+}
+function importRules(e){
+  importRulesFile(e.target.files[0]);
+  e.target.value = "";
+}
+
+/* ===== 数值写入动作（自 formula.js 上移：改值后需要重渲染） ===== */
+function applyFormula(target){
+  const char = activeChar();
+  const cls = getClass(char.classId);
+  if(!cls) return;
+  const field = headerFor(cls).metrics.fields.find(f => f.id === target);
+  const formula = field ? field.formula : (statDefByKey(target, cls) || {}).formula;
+  if(!formula) return;
+  const v = evalFormula(formula);
+  if(v != null) char.fields[target] = v;
+  renderPlaybook(); save();
+}
+function stepField(scope, key, dir){
+  const char = activeChar();
+  const delta = parseInt(dir, 10) || 0;
+  const header = headerFor(getClass(char.classId));
+
+  let def, cur;
+  if(scope === "stat"){
+    def = header.stats.items.find(s => s.id === key);
+    cur = statValue(key, header);
+  } else {
+    def = header.charInfo.concat(header.metrics.fields).find(f => f.id === key);
+    cur = shownFieldValue(def, key);
+  }
+  if(!def) return;
+
+  const base = parseNumOrNull(cur);
+  let next = (base === null ? 0 : base) + delta;
+  if(def.min !== undefined) next = Math.max(parseInt(def.min, 10), next);
+  if(def.max !== undefined) next = Math.min(parseInt(def.max, 10), next);
+
+  if(scope === "stat") char.stats[key] = next;
+  else char.fields[key] = next;
+  renderPlaybook(); save();
+}
+
 function onClassChange(){
   const char = activeChar();
   const newId = $id("classSelect").value;
@@ -493,7 +689,7 @@ function importCharIntoSlot(id){
 /* ============ 启动 ============ */
 function init(){
   loadRules();
-  applyData(effectiveRules());
+  applyRulesData(effectiveRules());
   load();
   if(!RULES.data || !RULES.data.classes || !RULES.data.classes.length){
     renderNoRules();

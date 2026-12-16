@@ -38,18 +38,6 @@ function renderRightStat(stat, cls){
 }
 
 /* ============ Plain 区域模板 ============ */
-function plainGet(areaKey, key, dflt){
-  const char = activeChar();
-  const a = char.areaData && char.areaData[areaKey];
-  const v = a ? a[key] : undefined;
-  return v === undefined ? dflt : v;
-}
-function plainSet(areaKey, key, val){
-  const char = activeChar();
-  if(!char.areaData) char.areaData = {};
-  if(!char.areaData[areaKey]) char.areaData[areaKey] = {};
-  char.areaData[areaKey][key] = val;
-}
 function getPlainRenderStrategy(el){
   const viewMode = (STATE.mode === "edit") ? "editable" : (el.view || "readonly");
   return {

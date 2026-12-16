@@ -1,30 +1,4 @@
-/* ============ 文本、Markdown、标签与内联填空位 ============ */
-function tagSectionData(){
-  return RULES.refSections.filter(s => s.type === "tags").map(s => refSectionData(s.id));
-}
-function buildTagMap(){
-  RULES.tagColorMap = {};
-  for(const tagsData of tagSectionData()){
-    (tagsData.tags || []).forEach(tag => {
-      if(tag.name && tag.color){
-        RULES.tagColorMap[tag.name] = {
-          color: tag.color,
-          textColor: tag.textColor || null
-        };
-      }
-    });
-    (tagsData.groups || []).forEach(g => {
-      (g.tags || []).forEach(tag => {
-        if(tag.name && tag.color){
-          RULES.tagColorMap[tag.name] = {
-            color: tag.color,
-            textColor: tag.textColor || null
-          };
-        }
-      });
-    });
-  }
-}
+/* ============ 文本、Markdown 与内联填空位 ============ */
 function getTagColor(tagName){
   return RULES.tagColorMap[tagName] || null;
 }

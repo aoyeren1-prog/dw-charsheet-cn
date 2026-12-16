@@ -117,6 +117,17 @@ function renderCharInfo(header){
   return `<div class="pb-info">${items}</div>`;
 }
 
+function boundsAttr(f){
+  let out = "";
+  if(f.min !== undefined) out += ` min="${esc(f.min)}"`;
+  if(f.max !== undefined) out += ` max="${esc(f.max)}"`;
+  return out;
+}
+function numBounds(f){
+  if(f.min !== undefined || f.max !== undefined) return boundsAttr(f);
+  return ' min="-9999" max="99999"';
+}
+
 function numberControl(f, val, scope, key){
   const btn = (dir, label) =>
     `<button type="button" data-field-step="${dir}" data-field-scope="${esc(scope)}" data-field-key="${esc(key)}" title="${dir > 0 ? "+1" : "-1"}">${label}</button>`;

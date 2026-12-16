@@ -1,4 +1,32 @@
 /* ============ 参考资料边栏与搜索 ============ */
+/* 标签映射构建（自 markdown.js 上移；标签属 reference 域） */
+function tagSectionData(){
+  return RULES.refSections.filter(s => s.type === "tags").map(s => refSectionData(s.id));
+}
+function buildTagMap(){
+  RULES.tagColorMap = {};
+  for(const tagsData of tagSectionData()){
+    (tagsData.tags || []).forEach(tag => {
+      if(tag.name && tag.color){
+        RULES.tagColorMap[tag.name] = {
+          color: tag.color,
+          textColor: tag.textColor || null
+        };
+      }
+    });
+    (tagsData.groups || []).forEach(g => {
+      (g.tags || []).forEach(tag => {
+        if(tag.name && tag.color){
+          RULES.tagColorMap[tag.name] = {
+            color: tag.color,
+            textColor: tag.textColor || null
+          };
+        }
+      });
+    });
+  }
+}
+
 function renderRefTabs(){
   const tabs = $id("refTabs");
   if(!tabs) return;
