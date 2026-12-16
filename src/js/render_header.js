@@ -59,6 +59,10 @@ function autosizeBlank(inp){
   inp.style.width = (sizer.offsetWidth + 2) + "px";
 }
 function autosizeBlanks(){ $qa("input.blank").forEach(autosizeBlank); }
+function autosizeIn(el){
+  el.querySelectorAll("textarea").forEach(autosize);
+  el.querySelectorAll("input.blank").forEach(autosizeBlank);
+}
 
 function renderPlaybook(){
   const char = activeChar();
@@ -70,15 +74,31 @@ function renderPlaybook(){
   btnMode.classList.toggle("view", STATE.mode === "view");
   if(!cls){ root.innerHTML = `<div class="empty">↑ 在左上角选择一个${esc(getClassLabel())}开始车卡</div>`; return; }
   const layout = resolveAreaLayout((cls && isObj(cls.areaLayout)) ? cls.areaLayout : RULES.meta.areaLayout, cls);
-  const col = keys => keys.map(k => renderArea(k, cls)).join("");
+  const col = keys => keys.map(k => `<div class="pb-area" data-area="${esc(k)}">${renderArea(k, cls)}</div>`).join("");
   root.innerHTML =
-    renderHeader(cls) +
+    `<div id="pb-header">${renderHeader(cls)}</div>` +
     `<div class="pb-cols">
       <div class="pb-left">${col(layout.left)}</div>
       <div class="pb-right">${col(layout.right)}</div>
     </div>`;
   autosizeAll();
   autosizeBlanks();
+}
+
+/* 局部重渲染：只替换 header / 单个区域，不触发全量 renderPlaybook。
+   注意：仅用于「确认无跨区/公式联动」的局部操作，其余仍走 renderPlaybook。 */
+function rerenderHeader(){
+  const cls = getClass(activeChar().classId);
+  const el = $id("pb-header");
+  if(!el || !cls) return;
+  el.innerHTML = renderHeader(cls);
+}
+function rerenderArea(areaKey){
+  const cls = getClass(activeChar().classId);
+  const el = [...$qa(".pb-area")].find(a => a.dataset.area === areaKey);
+  if(!el || !cls) return;
+  el.innerHTML = renderArea(areaKey, cls);
+  autosizeIn(el);
 }
 
 function renderHeader(cls){

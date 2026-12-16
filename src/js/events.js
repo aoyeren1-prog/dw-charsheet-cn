@@ -159,6 +159,8 @@ function importRules(e){
 }
 
 /* ===== 数值写入动作（自 formula.js 上移：改值后需要重渲染） ===== */
+// TODO(局部渲染): applyFormula/stepField 暂保持全量渲染——写入的字段/属性可被
+//  metric/rightStat 公式或 group levelField 引用，跨 header↔area 联动；待建立公式依赖图后再局部化。
 function applyFormula(target){
   const char = activeChar();
   const cls = getClass(char.classId);
@@ -359,8 +361,9 @@ APP_ROOT.addEventListener("change", e => {
     const key = d.movebox, idx = parseInt(d.box) || 0;
     const ref = STATE.boxReg[key];
     if(ref){
+      // 勾选框由浏览器自行切换，[ ]/[x] 只进文本存储，无公式/逻辑读取——只写回并保存，无需重渲染
       ref.set(toggleTextBox(ref.get(), idx));
-      renderPlaybook(); save();
+      save();
     }
     return;
   }
@@ -389,7 +392,7 @@ APP_ROOT.addEventListener("click", e => {
   }
   const rs = t.closest("[data-roster-switch]");
   if(rs){ switchChar(rs.dataset.rosterSwitch); return; }
-  if(d.introToggle !== undefined){ STATE.introCollapsed = !STATE.introCollapsed; renderPlaybook(); save(); return; }
+  if(d.introToggle !== undefined){ STATE.introCollapsed = !STATE.introCollapsed; rerenderHeader(); save(); return; }
   if(d.fieldMenu !== undefined){
     const menu = t.parentNode.querySelector(".sel-menu");
     if(menu){
@@ -400,6 +403,7 @@ APP_ROOT.addEventListener("click", e => {
     return;
   }
   if(d.fieldPick !== undefined){
+    // TODO(局部渲染): 暂保持全量渲染——字段值可能被 metric/rightStat 公式或 group levelField 引用，需先建公式依赖图再局部化
     char.fields[d.fieldPick] = d.val;
     renderPlaybook(); save(); return;
   }
@@ -414,9 +418,10 @@ APP_ROOT.addEventListener("click", e => {
     if(!flag) return;
     const cur = char.states[d.state] || 0;
     char.states[d.state] = (cur + 1) % stateCount(flag);
-    renderPlaybook(); save(); return;
+    rerenderHeader(); save(); return;
   }
   if(d.fieldTrack !== undefined){
+    // TODO(局部渲染): 暂保持全量渲染（同 fieldPick：track 字段值可被公式/levelField 引用）
     const key = d.fieldTrack;
     const k = parseInt(d.idx, 10);
     const cur = char.fields[key] || 0;
@@ -440,7 +445,7 @@ APP_ROOT.addEventListener("click", e => {
       const nv = d0 >= 0 ? (d0 < cur ? d0 : d0 + 1) : (d0 >= cur ? d0 + 1 : d0);
       plainSet(areaKey, key, nv);
     }
-    renderPlaybook(); save(); return;
+    rerenderArea(areaKey); save(); return;
   }
   if(d.plainOp === "igadd"){
     const arr = plainGet(d.areaKey, d.key, []);
@@ -460,7 +465,7 @@ APP_ROOT.addEventListener("click", e => {
     else if(op === "xadd"){ (data.extra = data.extra || []).push({name: "", value: null}); }
     else if(op === "xdel"){ data.extra.splice(+d.idx, 1); }
     else return;
-    renderPlaybook(); save(); return;
+    rerenderArea(areaKey); save(); return;
   }
 
   if(d.movelistOp === "action"){

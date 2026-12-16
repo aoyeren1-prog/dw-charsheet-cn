@@ -1157,6 +1157,10 @@ function autosizeBlank(inp){
   inp.style.width = (sizer.offsetWidth + 2) + "px";
 }
 function autosizeBlanks(){ $qa("input.blank").forEach(autosizeBlank); }
+function autosizeIn(el){
+  el.querySelectorAll("textarea").forEach(autosize);
+  el.querySelectorAll("input.blank").forEach(autosizeBlank);
+}
 
 function renderPlaybook(){
   const char = activeChar();
@@ -1168,15 +1172,31 @@ function renderPlaybook(){
   btnMode.classList.toggle("view", STATE.mode === "view");
   if(!cls){ root.innerHTML = `<div class="empty">↑ 在左上角选择一个${esc(getClassLabel())}开始车卡</div>`; return; }
   const layout = resolveAreaLayout((cls && isObj(cls.areaLayout)) ? cls.areaLayout : RULES.meta.areaLayout, cls);
-  const col = keys => keys.map(k => renderArea(k, cls)).join("");
+  const col = keys => keys.map(k => `<div class="pb-area" data-area="${esc(k)}">${renderArea(k, cls)}</div>`).join("");
   root.innerHTML =
-    renderHeader(cls) +
+    `<div id="pb-header">${renderHeader(cls)}</div>` +
     `<div class="pb-cols">
       <div class="pb-left">${col(layout.left)}</div>
       <div class="pb-right">${col(layout.right)}</div>
     </div>`;
   autosizeAll();
   autosizeBlanks();
+}
+
+/* 局部重渲染：只替换 header / 单个区域，不触发全量 renderPlaybook。
+   注意：仅用于「确认无跨区/公式联动」的局部操作，其余仍走 renderPlaybook。 */
+function rerenderHeader(){
+  const cls = getClass(activeChar().classId);
+  const el = $id("pb-header");
+  if(!el || !cls) return;
+  el.innerHTML = renderHeader(cls);
+}
+function rerenderArea(areaKey){
+  const cls = getClass(activeChar().classId);
+  const el = [...$qa(".pb-area")].find(a => a.dataset.area === areaKey);
+  if(!el || !cls) return;
+  el.innerHTML = renderArea(areaKey, cls);
+  autosizeIn(el);
 }
 
 function renderHeader(cls){
@@ -2314,7 +2334,7 @@ function importSearchItem(idx){
 
 // ===== events.js =====
 /* ============ 事件处理、导出导入与启动 ============ */
-/* ===== 角色簿 / 规则栈编排（自 state.js 上移：改状态 + 重渲染 + 存盘） ===== */
+/* ===== 角色簿 / 规则栈编排（改状态 + 重渲染 + 存盘） ===== */
 function afterRosterChange(){
   renderCharSelect();
   renderClassSelect();
@@ -2474,6 +2494,8 @@ function importRules(e){
 }
 
 /* ===== 数值写入动作（自 formula.js 上移：改值后需要重渲染） ===== */
+// TODO(局部渲染): applyFormula/stepField 暂保持全量渲染——写入的字段/属性可被
+//  metric/rightStat 公式或 group levelField 引用，跨 header↔area 联动；待建立公式依赖图后再局部化。
 function applyFormula(target){
   const char = activeChar();
   const cls = getClass(char.classId);
@@ -2674,8 +2696,9 @@ APP_ROOT.addEventListener("change", e => {
     const key = d.movebox, idx = parseInt(d.box) || 0;
     const ref = STATE.boxReg[key];
     if(ref){
+      // 勾选框由浏览器自行切换，[ ]/[x] 只进文本存储，无公式/逻辑读取——只写回并保存，无需重渲染
       ref.set(toggleTextBox(ref.get(), idx));
-      renderPlaybook(); save();
+      save();
     }
     return;
   }
@@ -2704,7 +2727,7 @@ APP_ROOT.addEventListener("click", e => {
   }
   const rs = t.closest("[data-roster-switch]");
   if(rs){ switchChar(rs.dataset.rosterSwitch); return; }
-  if(d.introToggle !== undefined){ STATE.introCollapsed = !STATE.introCollapsed; renderPlaybook(); save(); return; }
+  if(d.introToggle !== undefined){ STATE.introCollapsed = !STATE.introCollapsed; rerenderHeader(); save(); return; }
   if(d.fieldMenu !== undefined){
     const menu = t.parentNode.querySelector(".sel-menu");
     if(menu){
@@ -2715,6 +2738,7 @@ APP_ROOT.addEventListener("click", e => {
     return;
   }
   if(d.fieldPick !== undefined){
+    // TODO(局部渲染): 暂保持全量渲染——字段值可能被 metric/rightStat 公式或 group levelField 引用，需先建公式依赖图再局部化
     char.fields[d.fieldPick] = d.val;
     renderPlaybook(); save(); return;
   }
@@ -2729,9 +2753,10 @@ APP_ROOT.addEventListener("click", e => {
     if(!flag) return;
     const cur = char.states[d.state] || 0;
     char.states[d.state] = (cur + 1) % stateCount(flag);
-    renderPlaybook(); save(); return;
+    rerenderHeader(); save(); return;
   }
   if(d.fieldTrack !== undefined){
+    // TODO(局部渲染): 暂保持全量渲染（同 fieldPick：track 字段值可被公式/levelField 引用）
     const key = d.fieldTrack;
     const k = parseInt(d.idx, 10);
     const cur = char.fields[key] || 0;
@@ -2755,7 +2780,7 @@ APP_ROOT.addEventListener("click", e => {
       const nv = d0 >= 0 ? (d0 < cur ? d0 : d0 + 1) : (d0 >= cur ? d0 + 1 : d0);
       plainSet(areaKey, key, nv);
     }
-    renderPlaybook(); save(); return;
+    rerenderArea(areaKey); save(); return;
   }
   if(d.plainOp === "igadd"){
     const arr = plainGet(d.areaKey, d.key, []);
@@ -2775,7 +2800,7 @@ APP_ROOT.addEventListener("click", e => {
     else if(op === "xadd"){ (data.extra = data.extra || []).push({name: "", value: null}); }
     else if(op === "xdel"){ data.extra.splice(+d.idx, 1); }
     else return;
-    renderPlaybook(); save(); return;
+    rerenderArea(areaKey); save(); return;
   }
 
   if(d.movelistOp === "action"){
