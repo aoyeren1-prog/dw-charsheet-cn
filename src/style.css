@@ -327,15 +327,65 @@ input.mbox:disabled:hover{border-color:var(--ink-5)}
 .grey{opacity:.5}
 
 /* ===== 打印 ===== */
+.print-sheet{display:none}
 @media print{
-  body{background:var(--paper)}
-  .toolbar{display:none !important}
-  .ref{display:none !important}
-  .main-cols{grid-template-columns:1fr}
-  .wrap{max-width:none;padding:0;margin:0}
-  .playbook{border:none;border-radius:0;padding:0;min-height:0;box-shadow:none}
-  @page{size:A4;margin:11mm}
-  .pb-sec,.mv{page-break-inside:avoid}
+  @page{size:A4 portrait;margin:10mm}
+  :root{--print-size:8.5pt;--print-gap:6mm;--print-fill-min:25mm;--print-rule:var(--accent)}
+  html,body{margin:0 !important;padding:0 !important;background:var(--paper) !important;color:var(--ink) !important}
+  body{font-size:var(--print-size);line-height:1.35;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  body:has(.print-sheet) .wrap{display:none}
+  .print-sheet{display:block;overflow-wrap:anywhere}
+  .toolbar,.rules-panel,.ref,.drop-overlay{display:none !important}
+  .wrap{max-width:none;margin:0;padding:0}
+  .main-cols{display:block}
+  .playbook{position:static;max-width:none;margin:0;padding:0;border:0;border-radius:0;min-height:0;box-shadow:none;background:var(--paper);color:var(--ink)}
+  .pb-head{border-color:var(--print-rule);padding-bottom:4px;margin-bottom:5px;break-inside:avoid}
+  .pb-class{font-size:18pt;letter-spacing:0}
+  .intro-toggle,.addrow,.mv-add,.gear-add,.del,.x,.num-step,.sel-caret,.sel-menu,.blank-sizer{display:none !important}
+  .pb-intro.collapsed{display:block}
+  .pb-intro{font-size:inherit;margin:0 0 5px}
+  .pb-intro :is(p,ul){margin:1px 0}
+  .pb-intro ul{padding-left:1.5em}
+  .pb-info{gap:4px 10px;max-width:100%}
+  .pb-info .it,.blank-wrap{max-width:100%}
+  .pb-info .it .track{height:auto}
+  .pb-stats{display:flex;flex-wrap:wrap;gap:3mm;margin-bottom:2mm;break-inside:avoid}
+  .pb-stats>.stat-block{flex:1 1 105mm;min-width:0}
+  .stat-grid,.loose-flags{gap:3px}
+  .stat-card{flex:1 1 17mm;min-width:0;max-width:30mm}
+  .flag:not(.on) .flag-mark{background:none}
+  .stat-card.rep .print-value{color:var(--rep-color)}
+  .stat-card .n,.mv .req,.pb-sec h3 .h3r,.counters .origin-row .cnt-name{white-space:normal;overflow:visible}
+  .metrics-grid{--metric-w:19mm;gap:3px;max-width:100%;display:flex;flex-wrap:wrap;flex:0 1 48mm}
+  .metric-field{flex:1 1 var(--metric-w);padding:1px 3px}
+  .num-wrap,.sel-wrap,.metric-field .sel-wrap{display:block;width:100%}
+  .print-value{display:inline-block;min-width:min(4em,100%);max-width:100%;min-height:1.3em;border-bottom:1px solid var(--ink-5);vertical-align:bottom}
+  .origin-row .print-value,.adv-tier .print-value{flex:1;min-width:0}
+  .origin-line{border:0}
+  .pb-info .print-value,.metric-field .print-value,.stat-card .print-value{display:block;min-width:0;font-size:11pt;font-weight:700}
+  .stat-card .print-value{font-size:14pt}
+  .mv-n .print-value:not(:empty),.adv-tier .print-value:not(:empty){border:0;min-width:0}
+  .print-fill{white-space:pre-wrap;min-height:var(--print-fill-min);padding:1.5mm;border:1px solid var(--line-3);break-inside:avoid}
+
+  /* 页首先占全宽；区域顺序流入本页左栏、右栏，再续到下一页。 */
+  .pb-cols{display:block;column-count:2;column-gap:var(--print-gap);column-fill:auto}
+  .pb-sec{margin-bottom:2mm;break-inside:auto}
+  .pb-sec h3{border-color:var(--print-rule);font-size:10pt;margin-bottom:3px;padding-bottom:1px;flex-wrap:wrap;gap:2px}
+  .pb-sec h3 .h3r{flex:1 1 max-content;min-width:0;text-align:right}
+  .h3r .print-value{min-width:3em;text-align:center;color:var(--ink)}
+  .pb-sec h3,.adv-tier,.adv-tier-note,.mv-h,.gear-prompt{break-after:avoid;break-inside:avoid}
+  .pb-sec h3 + *,.adv-tier + *,.adv-tier-note + *{break-before:avoid}
+  .mv,.opt,.origin-line,.metric-field,.choices-line-items label{break-inside:avoid}
+  .mv{margin:3px 0;padding:3px 5px;border-radius:2px}
+  .mv .mv-n{font-size:9pt;min-width:0}
+  .mv .mv-t,.opt,.gear-prompt,.hint,.adv-tier,.tag,.mv .tag{font-size:var(--print-size)}
+  .mv .mv-t,.mv .mv-t p,.mv .mv-t ul,.md p,.md ul{margin:1px 0;orphans:2;widows:2}
+  .choices-line-items{gap:2px 5px;max-width:100%}
+  .choices-line-items label{max-width:100%;flex-wrap:wrap;font-size:var(--print-size) !important}
+  .choices-break,.origin-row{flex-wrap:wrap}
+  .opt,.origin-line{padding:1px 0}
+  .chk{width:13px;height:13px;margin:1px 2px;vertical-align:middle}
+  .mv.disabled,.mv.spell-off,.grey,.adv-tier.locked{opacity:1 !important}
 }
 
 .hidden{display:none}

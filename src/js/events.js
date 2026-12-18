@@ -506,12 +506,9 @@ function bind(){
     $id("rulesPanel").classList.toggle("hidden");
   });
   $id("btnClearRules").addEventListener("click", clearRules);
-  $id("btnPrint").addEventListener("click", () => {
-    const prev = STATE.mode; STATE.mode = "view"; renderPlaybook();
-    const restore = () => { STATE.mode = prev; renderPlaybook(); window.removeEventListener("afterprint", restore); };
-    window.addEventListener("afterprint", restore);
-    window.print();
-  });
+  $id("btnPrint").addEventListener("click", () => window.print());
+  window.addEventListener("beforeprint", preparePrint);
+  window.addEventListener("afterprint", () => $q(".print-sheet")?.remove());
 
   // ===== 角色簿面板 =====
   $id("btnRosterNew").addEventListener("click", addNewChar);

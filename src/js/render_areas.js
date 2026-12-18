@@ -101,7 +101,7 @@ function plainChoices(areaKey, el){
   }).join("");
 
   if(!el.label){
-    const html = useLineLayout ? `<div class="addrow" style="margin-top:0">${boxes}</div>` : boxes;
+    const html = useLineLayout ? `<div class="choices-line-items">${boxes}</div>` : boxes;
     return strategy.addGreyClass ? `<div class="grey">${html}</div>` : html;
   }
 

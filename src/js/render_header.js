@@ -73,16 +73,58 @@ function renderPlaybook(){
   btnMode.textContent = STATE.mode === "edit" ? "👁 查看模式" : "✏️ 编辑模式";
   btnMode.classList.toggle("view", STATE.mode === "view");
   if(!cls){ root.innerHTML = `<div class="empty">↑ 在左上角选择一个${esc(getClassLabel())}开始车卡</div>`; return; }
+  root.innerHTML = playbookHtml(cls, false);
+  autosizeAll();
+  autosizeBlanks();
+}
+
+function playbookHtml(cls, printing){
   const layout = resolveAreaLayout((cls && isObj(cls.areaLayout)) ? cls.areaLayout : RULES.meta.areaLayout, cls);
   const col = keys => keys.map(k => `<div class="pb-area" data-area="${esc(k)}">${renderArea(k, cls)}</div>`).join("");
-  root.innerHTML =
-    `<div id="pb-header">${renderHeader(cls)}</div>` +
+  if(printing) return renderHeader(cls) + `<div class="pb-cols">${col(layout.left.concat(layout.right))}</div>`;
+  return `<div id="pb-header">${renderHeader(cls)}</div>` +
     `<div class="pb-cols">
       <div class="pb-left">${col(layout.left)}</div>
       <div class="pb-right">${col(layout.right)}</div>
     </div>`;
-  autosizeAll();
-  autosizeBlanks();
+}
+
+// 打印独立副本：部分区域渲染时会初始化角色字段或注册勾选框。
+function preparePrint(){
+  const record = activeRecord();
+  const cls = record && getClass(record.char.classId);
+  if(!cls) return;
+  const sheet = document.createElement("div");
+  sheet.className = "playbook print-sheet";
+  const {mode, boxReg} = STATE;
+  const char = record.char;
+  try{
+    record.char = structuredClone(char);
+    STATE.mode = "edit";
+    STATE.boxReg = {};
+    sheet.innerHTML = playbookHtml(cls, true);
+  } finally {
+    record.char = char;
+    STATE.mode = mode;
+    STATE.boxReg = boxReg;
+  }
+
+  // 屏幕 textarea 的像素高度不适用于纸张栏宽；普通文本块可自然换行、跨栏。
+  for(const field of sheet.querySelectorAll('textarea, input:not([type="checkbox"]):not([type="hidden"])')){
+    const block = field.tagName === "TEXTAREA";
+    const out = document.createElement(block ? "div" : "span");
+    if(block && field.closest(".mv-t")){
+      out.className = "md";
+      out.innerHTML = markdownToHtml(field.value);
+    } else {
+      out.className = block ? "print-fill" : "print-value";
+      out.textContent = field.value || field.placeholder;
+    }
+    field.replaceWith(out);
+  }
+  for(const link of sheet.querySelectorAll(".formula-link")) link.replaceWith(link.textContent);
+  $q(".print-sheet")?.remove();
+  APP_ROOT.append(sheet);
 }
 
 /* 局部重渲染：只替换 header / 单个区域，不触发全量 renderPlaybook。
