@@ -72,8 +72,8 @@
             }
         },
         "areaLayout": {
-            "left": ["look", "race", "alignment", "gear", "bonds", "notes", "wizard", "cleric", "techniques"],
-            "right": ["starting", "advanced"]
+            "left": {"techniques": 8}, 
+            "right": {"starting": 0, "advanced": 1}
         }
     },
     "classes": [

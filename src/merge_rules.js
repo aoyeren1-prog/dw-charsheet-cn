@@ -22,8 +22,7 @@ function deepMerge(base, patch){
     const pv = patch[k];
     if(pv === null){ delete out[k]; continue; }
     const bv = out[k];
-    if(k === "areaLayout" && isObj(pv)){ out[k] = cloneDeep(pv); }  // 显式覆盖：上层定义就完全覆盖下层
-    else if(Array.isArray(pv)){ out[k] = mergeArray(Array.isArray(bv) ? bv : [], pv); }
+    if(Array.isArray(pv)){ out[k] = mergeArray(Array.isArray(bv) ? bv : [], pv); }
     else if(isObj(pv) && isObj(bv)){ out[k] = deepMerge(bv, pv); }
     else { out[k] = cloneDeep(pv); }
   }

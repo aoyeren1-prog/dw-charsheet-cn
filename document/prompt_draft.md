@@ -1,7 +1,7 @@
 # 规则 JSON 写作提示词（草稿）
 
 > 给 AI 或自己用，生成符合「地城世界车卡工具」格式的规则 JSON。
-> **草稿**：此文档尚未进行实测，定稿后应随代码更新保持维护，上次更新时间：**26.11.20**
+> **草稿**：此文档尚未进行实测，定稿后应随代码更新保持维护，上次更新时间：**26.11.22**
 
 你是一个熟悉 TRPG 规则的文本处理助手，你要协助用户遵照 dw-charsheet-cn 工具的格式妥善处理 TRPG 文本资料。
 
@@ -36,7 +36,7 @@
 - `meta.areas`：常用 `plain`/`moveList`/`fillbox` 三种，通用字段 `title`/`note`/`rightStats`/`resetOnClassChange`。
 - `plain` 元素：`text`/`hint`/`choices`/`input`/`track`/`inputGroup`，有键元素用 `key` 存值。
 - `moveList`：`groups`（`key`/`label`/`minLevel`/`moves`）与 `moves`（`name`/`text`/`requires`/`replaces`/`importArea`/`importGroup`）。
-- `meta.areaLayout`：`{left,right}`，列全所有区域。
+- `meta.areaLayout`：`{left,right}` 字典（键=区域 key，值=排序号，`null` 关闭该区域）。
 - `meta.refSections`：`{id,title,type}`（`moves`/`tags`/`search`），`reference[id]` 放内容。
 - 合并：对象深合并；有键数组按键合并（`$delete` 删、新键追加）；无键数组整体覆盖；`null` 删字段。
 - 文本标记：`**粗体**`、`*斜体*`、`{标签}`、`[ ]`/`[x]`、`[[key:占位]]` 内联填空位。
@@ -58,11 +58,11 @@
 
 ### 1. areaLayout 全局定义
 
-**应在 meta 里列全所有区域**。原则上 playbook 可以覆盖它（整体覆盖），但通常不会被使用，尤其**不要用于添加任何新区域**。当一个区域仅在特定条件下被使用时，正确做法是写入 meta 并用 boundMove 控制，或编写为 refSection 让使用者自行导入/复制粘贴。
+**应在 meta 里列全所有区域**。原则上 playbook 可以继承并覆盖它（按 key 合并，`null` 关闭某个区域），但通常不会被使用，尤其**不要用于添加任何新区域**。当一个区域仅在特定条件下被使用时，正确做法是写入 meta 并用 boundMove 控制，或编写为 refSection 让使用者自行导入/复制粘贴。
 
 *常见错误：把一个“默认仅为某 playbook 使用”的区域写死在该 playbook 层，导致其他 playbook 兼职时，可以获得该 playbook 的动作，却无法因此获得对应的区域。*
 
-*例外情况：当某规则明确规定某 playbook **绝对**不会用到某区域，可以用它来隐藏**绝对**用不到的区域。*
+*例外情况：当某规则明确规定某 playbook **绝对**不会用到某区域，可以在该 playbook 的 `areaLayout` 里把对应 key 写成 `null` 来隐藏。*
 
 ### 2. moveList 优先，慎用 plain
 

@@ -2,7 +2,7 @@
 
 面向**导入 / 定制整套规则**的进阶用法。只想改几个字段的，直接看 `DW-HouseRuleTest.json` 即可。
 
-> 备注：此文档应随代码更新保持维护，上次更新时间：**26.12.04**
+> 备注：此文档应随代码更新保持维护，上次更新时间：**26.12.22**
 
 ---
 
@@ -468,23 +468,21 @@
 
 ### meta.areaLayout
 
-区域布局配置，指定哪些区域渲染及其左右栏归属。
+区域布局配置，指定哪些区域渲染、左右栏归属及其排序。
 
 | 键 | 类型 | 说明 |
 |---|---|---|
-| `left` | string[] | 左栏区域 key 数组 |
-| `right` | string[] | 右栏区域 key 数组 |
+| `left` | object | 左栏区域字典：键为区域 key，值为排序号（数值越小越靠前） |
+| `right` | object | 右栏区域字典：键为区域 key，值为排序号 |
 
-对 `meta.areas` **只渲染列入的区域**，未列入的不渲染
-
-**合并规则**：上层定义 `areaLayout` 时**完全覆盖**下层，未写的一侧视为空。
+对 `meta.areas` **只渲染列入的区域**，未列入的不渲染；值为 `null` 表示不渲染该区域（等价于从字典中删除该键）。
 
 **示例**：
 
 ```json
 "areaLayout": {
-  "left": ["look", "race", "gear", "bonds"],
-  "right": ["starting", "advanced"]
+  "left": {"look": 0, "race": 1, "gear": 2, "bonds": 3},
+  "right": {"starting": 0, "advanced": 1}
 }
 ```
 
@@ -818,18 +816,3 @@ search 类型不需要 `reference` 数据，只是一个搜索界面页签。
 #### 空数组
 
 空数组 `[]` 视为「无改动」，不会清空下层。要清空请用 `null`。
-
-#### areaLayout 特殊规则
-
-`areaLayout` 的 `left` / `right` 不像普通对象那样深度合并，而是**整体覆盖**：上层一旦定义 `areaLayout`，就完全替换下层的整个对象，未写的一侧视为空。
-
-```jsonc
-// 下层
-{"areaLayout": {"left": ["look", "gear", "bonds"], "right": ["starting"]}}
-
-// 上层
-{"areaLayout": {"left": ["heritage", "look"]}}
-
-// 结果（right 被清空）
-{"areaLayout": {"left": ["heritage", "look"]}}
-```

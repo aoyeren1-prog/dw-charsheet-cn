@@ -105,7 +105,10 @@ function headerFor(cls){
 
 function resolveAreaLayout(layout, cls){
   const hasArea = k => !!RULES.areas[k] || !!(cls && cls.areas && cls.areas[k]);
-  const pick = side => (layout[side] || []).filter(hasArea);
+  const pick = side => Object.entries(layout[side] || {})
+    .filter(([k, v]) => v !== null && hasArea(k))
+    .sort((a, b) => a[1] - b[1])
+    .map(([k]) => k);
   if(!layout){
     const keys = Object.keys(RULES.areas);
     if(cls && cls.areas) Object.keys(cls.areas).forEach(k => { if(!keys.includes(k)) keys.push(k); });

@@ -4,11 +4,7 @@
         "refSections": [
             { "id": "compendium"  , "title": "概略职业", "type": "moves" }, 
             { "id": "dungeonMoves", "title": "地城探索", "type": "moves" }
-        ], 
-        "areaLayout": {
-            "left": ["look", "race", "drive", "heritage", "gear", "bonds", "notes"], 
-            "right": ["starting", "advanced"]
-        }
+        ]
     }, 
     "classes": [
         {
@@ -847,8 +843,7 @@
                 }
             },
             "areaLayout": {
-                "left": ["look", "race", "drive", "heritage", "gear", "bonds", "notes"], 
-                "right": ["starting"]
+                "right": {"advanced": null}
             },
             "header": {
                 "charInfo": [
@@ -919,8 +914,8 @@
                 }
             }, 
             "areaLayout": {
-                "left": ["look", "race", "gear", "notes"], 
-                "right": ["starting"]
+                "left": {"drive": null, "heritage": null, "bonds": null}, 
+                "right": {"advanced": null}
             },
             "header": {
                 "charInfo": [{"id": "level", "$delete": true}], 

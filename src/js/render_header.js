@@ -79,7 +79,7 @@ function renderPlaybook(){
 }
 
 function playbookHtml(cls, printing){
-  const layout = resolveAreaLayout((cls && isObj(cls.areaLayout)) ? cls.areaLayout : RULES.meta.areaLayout, cls);
+  const layout = resolveAreaLayout(deepMerge(RULES.meta.areaLayout || {}, (cls && isObj(cls.areaLayout)) ? cls.areaLayout : {}), cls);
   const col = keys => keys.map(k => `<div class="pb-area" data-area="${esc(k)}">${renderArea(k, cls)}</div>`).join("");
   if(printing) return renderHeader(cls) + `<div class="pb-cols">${col(layout.left.concat(layout.right))}</div>`;
   return `<div id="pb-header">${renderHeader(cls)}</div>` +

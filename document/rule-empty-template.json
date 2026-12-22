@@ -1,6 +1,6 @@
 {
     "meta": {
-        "source": "此空规则模板应随代码更新保持维护，上次更新时间：26.12.04",
+        "source": "此空规则模板应随代码更新保持维护，上次更新时间：26.12.22",
         "classLabel": "Playbook",
         "header": {
             "charInfo": [
@@ -148,8 +148,8 @@
             }
         },
         "areaLayout": {
-            "left": ["look", "background", "drive", "heritage", "gear", "bonds", "notes"], 
-            "right": ["starting", "advanced"]
+            "left": {"look": 0, "background": 1, "drive": 2, "heritage": 3, "gear": 4, "bonds": 5, "notes": 6}, 
+            "right": {"starting": 0, "advanced": 1}
         }
     }, 
     "classes": [

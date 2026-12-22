@@ -119,8 +119,8 @@
             "notes": {"title": "笔记", "type": "fillbox", "addCounter": true, "resetOnClassChange": false}
         }, 
         "areaLayout": {
-            "left": ["look", "origins", "gear", "struggle", "treasure", "bonds", "notes"], 
-            "right": ["starting", "advanced", "advancement"]
+            "left": {"look": 0, "origins": 1, "gear": 2, "struggle": 3, "treasure": 4, "bonds": 5, "notes": 6}, 
+            "right": {"starting": 0, "advanced": 1, "advancement": 2}
         }
     }, 
     "classes": [

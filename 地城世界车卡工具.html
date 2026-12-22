@@ -478,8 +478,7 @@ function deepMerge(base, patch){
     const pv = patch[k];
     if(pv === null){ delete out[k]; continue; }
     const bv = out[k];
-    if(k === "areaLayout" && isObj(pv)){ out[k] = cloneDeep(pv); }  // 显式覆盖：上层定义就完全覆盖下层
-    else if(Array.isArray(pv)){ out[k] = mergeArray(Array.isArray(bv) ? bv : [], pv); }
+    if(Array.isArray(pv)){ out[k] = mergeArray(Array.isArray(bv) ? bv : [], pv); }
     else if(isObj(pv) && isObj(bv)){ out[k] = deepMerge(bv, pv); }
     else { out[k] = cloneDeep(pv); }
   }
@@ -666,7 +665,10 @@ function headerFor(cls){
 
 function resolveAreaLayout(layout, cls){
   const hasArea = k => !!RULES.areas[k] || !!(cls && cls.areas && cls.areas[k]);
-  const pick = side => (layout[side] || []).filter(hasArea);
+  const pick = side => Object.entries(layout[side] || {})
+    .filter(([k, v]) => v !== null && hasArea(k))
+    .sort((a, b) => a[1] - b[1])
+    .map(([k]) => k);
   if(!layout){
     const keys = Object.keys(RULES.areas);
     if(cls && cls.areas) Object.keys(cls.areas).forEach(k => { if(!keys.includes(k)) keys.push(k); });
@@ -1227,7 +1229,7 @@ function renderPlaybook(){
 }
 
 function playbookHtml(cls, printing){
-  const layout = resolveAreaLayout((cls && isObj(cls.areaLayout)) ? cls.areaLayout : RULES.meta.areaLayout, cls);
+  const layout = resolveAreaLayout(deepMerge(RULES.meta.areaLayout || {}, (cls && isObj(cls.areaLayout)) ? cls.areaLayout : {}), cls);
   const col = keys => keys.map(k => `<div class="pb-area" data-area="${esc(k)}">${renderArea(k, cls)}</div>`).join("");
   if(printing) return renderHeader(cls) + `<div class="pb-cols">${col(layout.left.concat(layout.right))}</div>`;
   return `<div id="pb-header">${renderHeader(cls)}</div>` +

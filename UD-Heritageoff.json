@@ -1,0 +1,8 @@
+{
+    "meta": {
+        "source": "关闭 Unlimited Dungeons 的血统机制（其实更方便的方法是直接改原 json 的 heritage 赋值）。", 
+        "areaLayout": {
+            "left": {"heritage": null}
+        }
+    }
+}

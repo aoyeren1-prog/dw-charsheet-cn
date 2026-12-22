@@ -108,8 +108,8 @@
             }
         }, 
         "areaLayout": {
-            "left": ["look", "race", "drive", "heritage", "gear", "bonds", "notes"], 
-            "right": ["starting", "advanced"]
+            "left": {"look": 0, "race": 1, "drive": 2, "heritage": 3, "gear": 4, "bonds": 5, "notes": 6}, 
+            "right": {"starting": 0, "advanced": 1}
         }
     }, 
     "classes": [
