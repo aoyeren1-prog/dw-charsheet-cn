@@ -128,7 +128,7 @@
 |---|---|---|---|
 | `id` | string | 是 | 存储键，存入 `char.stats[id]` |
 | `label` | string | 是 | 显示名 |
-| `type` | string | 是 | `score`（显示数值 + 调整值，查 `modTable`）/ `modifier`（自身即调整值） |
+| `type` | string | 是 |  `modifier`（简单数值） / `score`（DND特化，显示数值 + 调整值，查 `modTable`） |
 | `min` / `max` | number | 否 | 范围限制（只约束步进箭头） |
 | `default` | number | 否 | 初值 |
 | `resetOnClassChange` | boolean | 否 | 换 playbook 是否重置该属性（覆盖子块级；默认 `true`） |
@@ -139,8 +139,8 @@
 
 ```json
 "items": [
-  {"id": "STR", "label": "力量", "type": "score", "min": 1, "max": 18, "default": 10},
-  {"id": "DEX", "label": "敏捷", "type": "modifier", "min": -1, "max": 3, "default": 0}
+  {"id": "DEX", "label": "敏捷", "type": "modifier", "min": -1, "max": 3, "default": 0},
+  {"id": "STR", "label": "力量", "type": "score", "min": 1, "max": 18, "default": 10}
 ]
 ```
 

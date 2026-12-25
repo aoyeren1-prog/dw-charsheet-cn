@@ -102,7 +102,7 @@ def check_dependencies():
             if layer_of[target] > layer:
                 errors.append(f"  {name}:{ln} 调用了上层函数 {fn}()（定义于 {target}）")
     if errors:
-        sys.stderr.write("跨文件依赖校验失败（禁止下层调上层）：\n" + "\n".join(errors) + "循环调用可能会扩大后续代码维护称本，建议自查。\n")
+        sys.stderr.write("跨文件依赖校验失败：\n" + "\n".join(errors) + "循环调用可能会扩大后续代码维护称本，建议自查。\n")
         sys.exit(1)
     print(f"跨文件依赖校验通过（{len(def_file)} 个顶层函数，单向依赖）")
 
