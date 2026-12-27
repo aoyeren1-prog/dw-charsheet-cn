@@ -124,7 +124,7 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 .pb-info .it{display:flex;flex-direction:column;flex:none;width:var(--info-w)}
 /* 轨道的宽度由格数决定，不受基准宽约束 */
 .pb-info .it.it-track{width:auto}
-.pb-info .it .k{font-size:10px;color:var(--ink-4)}
+.pb-info .it .k{font-size:12px;color:var(--ink-4)}
 .pb-info .it .v{font-size:16px;font-weight:700;word-break:break-word}
 .pb-info input{background:transparent;border:none;border-bottom:1px dashed var(--ink-5);font-size:16px;font-weight:700;color:var(--ink);width:100%;min-width:0;text-align:left}
 .pb-info .it .track{height:22px;align-content:center}
@@ -135,7 +135,7 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 /* 属性块按内容收窄后整体居中，这样 prompt 能与最左侧属性卡左沿对齐 */
 .stat-block{display:inline-flex;flex-direction:column;gap:4px;max-width:100%}
 .pb-stats > .stat-block{justify-self:center}
-.stat-prompt{font-size:11px;color:var(--ink-5);line-height:1.3}
+.stat-prompt{font-size:12px;color:var(--ink-5);line-height:1.3}
 .stat-grid{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 /* 宽度有下限，label 更宽时被撑开 */
 .stat-card{flex:0 0 auto;min-width:96px;text-align:center;display:flex;flex-direction:column;align-items:stretch}
@@ -147,7 +147,7 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 .stat-card input{width:100%;border:none;border-bottom:1px dashed var(--ink-5);text-align:center;font-size:24px;font-weight:800;background:transparent;color:var(--ink)}
 /* 无 boundStat 的标记：另起一行横排居中，超宽换行 */
 .loose-flags{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:2px}
-.flag{border:1px solid var(--ink-5);background:transparent;color:var(--ink-4);border-radius:3px;padding:1px 5px;font-size:11px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:3px;line-height:1.4;margin-top:2px}
+.flag{border:1px solid var(--ink-5);background:transparent;color:var(--ink-4);border-radius:3px;padding:1px 5px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:3px;line-height:1.4;margin-top:2px}
 .flag:hover{border-color:var(--accent)}
 .flag.on{color:var(--ink);border-color:var(--ink-3)}
 /* 标记档位：自己画的圆，填充比例由档位算出（--fill）。
@@ -160,14 +160,22 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 .trl.on{color:var(--ink);font-weight:700}
 .trc{width:14px;height:14px;border:1px solid var(--ink-5);border-radius:2px;background:transparent;padding:0;cursor:pointer}
 .trc.on{background:var(--accent);border-color:var(--accent)}
-/* --metric-w 是每列的下限宽，标签更宽时列会被撑开 */
-.metrics-grid{--metric-w:96px;display:grid;gap:6px}
-.metric-field{text-align:center;border:1px solid var(--line-3);border-radius:4px;padding:4px 6px;min-width:0}
-.metric-field .k{font-size:12px;color:var(--ink-3)}
+/* --metric-w 是每列宽；整块宽度固定为 columns 栏，避免轨道格数撑开整块。
+   数值格仍是固定宽；轨道格宽度随格数增长，最多占满整个 metrics 区，
+   超过时只在自身内部压缩格子，不再影响其它字段。 */
+.metrics-grid{--metric-w:96px;--metric-gap:6px;--trc-size:14px;--trc-gap:3px;--trc-max:20px;--metric-pad:14px;display:flex;flex-wrap:wrap;justify-content:center;gap:var(--metric-gap);width:calc(var(--metric-w) * var(--metric-cols, 1) + var(--metric-gap) * (var(--metric-cols, 1) - 1));max-width:100%}
+.metric-field{flex:0 0 var(--metric-w);text-align:center;border:1px solid var(--line-3);border-radius:4px;padding:4px 6px;min-width:0}
+.metric-field.is-track{flex:0 1 var(--trc-w, auto);display:flex;flex-direction:column;justify-content:center;min-width:var(--metric-w);max-width:100%}
+.metric-field.is-track .k{overflow-wrap:anywhere}
+/* 轨道格的固有宽按 --trc-size 算（保底一栏），实际单格可长到 --trc-max；
+   放不下时在卡内缩格，不换行 */
+.metric-field.is-track .track{display:grid;grid-template-columns:repeat(var(--trc-n),minmax(0,var(--trc-max)));gap:var(--trc-gap);align-items:center;justify-content:center}
+.metric-field.is-track .track .trc{width:100%;height:auto;aspect-ratio:1;min-width:0}
+.metric-field .k{font-size:13px;color:var(--ink-3)}
 .metric-field .v{font-size:22px;font-weight:800}
 /* 宽度必须是确定值：input 不写宽时固有宽约 20 字符，而 width:100% 在固有宽计算中被当作 auto 忽略 */
 .metric-field input{width:calc(var(--metric-w) - 14px);max-width:100%;border:none;border-bottom:1px dashed var(--ink-5);text-align:center;font-size:22px;font-weight:800;background:transparent;color:var(--ink)}
-.metric-field .formula{font-size:10px;color:var(--ink-5);margin-top:1px}
+.metric-field .formula{font-size:12px;color:var(--ink-5);margin-top:1px}
 
 /* ===== number 字段的步进箭头 =====
    绝对定位叠在输入框右侧，不占横向空间，
@@ -221,8 +229,8 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 .plain-el + .plain-el{margin-top:6px}
 .plain-el > .hint{margin-top:0}
 .pb-sec h3{margin:0 0 6px;font-size:13px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;border-bottom:1px solid var(--ink);padding-bottom:3px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.pb-sec h3 small{font-weight:400;color:var(--ink-4);font-size:11px;text-transform:none;margin-left:4px}
-.pb-sec h3 .h3r{font-weight:400;font-size:11px;color:var(--ink-5);text-transform:none;letter-spacing:0;white-space:nowrap}
+.pb-sec h3 small{font-weight:400;color:var(--ink-4);font-size:12px;text-transform:none;margin-left:4px}
+.pb-sec h3 .h3r{font-weight:400;font-size:12px;color:var(--ink-5);text-transform:none;letter-spacing:0;white-space:nowrap}
 .pb-sec h3 .h3r input{border:1px solid var(--line-5);border-radius:3px;padding:1px 3px;font-size:12px;background:var(--paper);color:var(--ink);width:52px;text-align:center}
 .pb-sec h3 .h3r b{color:var(--ink);font-weight:700}
 
@@ -238,7 +246,7 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 .mv .mv-n input:focus{border-bottom-color:var(--accent);outline:none}
 .mv .mv-t{font-size:12px;color:var(--ink-2);margin-top:3px}
 .mv .mv-t textarea{width:100%;border:1px solid var(--line-5);border-radius:3px;background:var(--paper-2);font-size:12px;min-height:34px;padding:5px 7px;resize:none;overflow:hidden;font-family:inherit;color:var(--ink);line-height:1.5}
-.mv .req{font-size:10px;color:var(--warn);font-weight:400;margin-left:6px;white-space:nowrap}
+.mv .req{font-size:12px;color:var(--warn);font-weight:400;margin-left:6px;white-space:nowrap}
 .mv .mv-t p{margin:3px 0}
 .mv .mv-t ul{margin:3px 0;padding-left:18px}
 .mv .mv-t input.mbox,input.mbox{appearance:none;-webkit-appearance:none;width:13px;height:13px;border:1.5px solid var(--ink-4);border-radius:3px;background:var(--paper);vertical-align:-2px;margin:0 2px;cursor:pointer}
@@ -356,7 +364,7 @@ input.mbox:disabled:hover{border-color:var(--ink-5)}
   .flag:not(.on) .flag-mark{background:none}
   .stat-card.rep .print-value{color:var(--rep-color)}
   .stat-card .n,.mv .req,.pb-sec h3 .h3r,.counters .origin-row .cnt-name{white-space:normal;overflow:visible}
-  .metrics-grid{--metric-w:19mm;gap:3px;max-width:100%;display:flex;flex-wrap:wrap;flex:0 1 48mm}
+  .metrics-grid{--metric-w:19mm;--metric-gap:3px;--metric-pad:8px;gap:var(--metric-gap);max-width:100%;display:flex;flex-wrap:wrap;flex:0 1 48mm}
   .metric-field{flex:1 1 var(--metric-w);padding:1px 3px}
   .num-wrap,.sel-wrap,.metric-field .sel-wrap{display:block;width:100%}
   .print-value{display:inline-block;min-width:min(4em,100%);max-width:100%;min-height:1.3em;border-bottom:1px solid var(--ink-5);vertical-align:bottom}

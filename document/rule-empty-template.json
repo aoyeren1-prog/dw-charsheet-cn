@@ -82,7 +82,9 @@
                 "fields": [
                     {"id": "metric1", "label": "指标a", "type": "number", "min": 0, "view": "editable"}, 
                     {"id": "metric2", "label": "指标b", "type": "number", "min": 0}, 
-                    {"id": "metric3", "label": "指标c", "type": "select", "options": ["甲", "乙", "丙", "丁"]}
+                    {"id": "metric3", "label": "指标c", "type": "select", "options": ["甲", "乙", "丙", "丁"]},
+                    {"id": "track1", "label": "轨道a", "type": "track", "slots": 5},
+                    {"id": "track2", "label": "轨道b", "type": "track", "slots": 10}
                 ]
             }
         }, 

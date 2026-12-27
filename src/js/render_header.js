@@ -223,7 +223,7 @@ function renderFieldTrack(f, val){
   const dis = fieldEditable(f) ? "" : " disabled";
   const cells = Array.from({length: slots}, (_, i) =>
     `<button type="button" class="trc${i < (val || 0) ? " on" : ""}" data-field-track="${esc(f.id)}" data-idx="${i}"${dis}></button>`).join("");
-  return `<div class="track">${cells}</div>`;
+  return `<div class="track" style="--trc-n:${slots}">${cells}</div>`;
 }
 
 function renderStatsBlock(header){
@@ -267,11 +267,18 @@ function renderFlagBtn(c){
 function renderMetricsBlock(header){
   const cfg = header.metrics;
   if(!cfg.fields.length) return "";
+  const cols = Math.max(1, parseInt(cfg.columns, 10) || 1);
   const fields = cfg.fields.map(f => {
     const hint = f.formula ? `<div class="formula">${formulaHint(f.formula, f.id)}</div>` : "";
-    return `<div class="metric-field"><div class="k">${esc(f.label || f.id)}</div>${renderMetricControl(f)}${hint}</div>`;
+    const isTrack = f.type === "track";
+    const cls = isTrack ? "metric-field is-track" : "metric-field";
+    const slots = isTrack ? Math.max(0, parseInt(f.slots, 10) || 0) : 0;
+    const style = slots
+      ? ` style="--trc-w:calc(${slots} * var(--trc-size) + (${slots} - 1) * var(--trc-gap) + var(--metric-pad))"`
+      : "";
+    return `<div class="${cls}"${style}><div class="k">${esc(f.label || f.id)}</div>${renderMetricControl(f)}${hint}</div>`;
   }).join("");
-  return `<div class="metrics-grid" style="grid-template-columns:repeat(${esc(cfg.columns)},minmax(var(--metric-w),max-content))">${fields}</div>`;
+  return `<div class="metrics-grid" style="--metric-cols:${cols}">${fields}</div>`;
 }
 
 function renderMetricControl(f){
