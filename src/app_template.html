@@ -17,11 +17,34 @@
   <button id="btnRulesPanel" title="管理规则栈">🗂 规则栈</button>
   <span class="spacer"></span>
   <button id="btnMode" class="mode-btn">👁 查看模式</button>
+  <button id="btnTheme" title="选择或自定义主题">🎨 主题</button>
   <select id="charSelect" title="切换角色"></select>
   <button id="btnAddChar" title="新建角色">新建</button>
   <button id="btnRosterPanel" title="管理角色簿">🗂 角色簿</button>
   <button class="primary" id="btnPrint">🖨 导出 PDF</button>
 </div>
+
+<section id="themePanel" class="theme-panel hidden" aria-label="主题设置">
+  <div class="theme-panel-head">
+    <strong>主题</strong>
+    <button id="btnThemeClose" class="theme-close" aria-label="关闭主题设置">✕</button>
+  </div>
+  <div class="theme-presets" id="themePresets"></div>
+  <div class="theme-custom">
+    <label>界面背景<input type="color" data-theme-color="--bg"></label>
+    <label>界面文字<input type="color" data-theme-color="--text"></label>
+    <label>主按钮<input type="color" data-theme-color="--accent"></label>
+    <label>主按钮文字<input type="color" data-theme-color="--accent-ink"></label>
+    <label>模式按钮<input type="color" data-theme-color="--accent2"></label>
+    <label>模式按钮文字<input type="color" data-theme-color="--accent2-ink"></label>
+    <label>卡片底色<input type="color" data-theme-color="--paper"></label>
+    <label>卡片文字<input type="color" data-theme-color="--ink"></label>
+    <label>警告文字<input type="color" data-theme-color="--warn"></label>
+    <label>危险操作<input type="color" data-theme-color="--danger"></label>
+    <label>标签文字<input type="color" data-theme-color="--tag-ink"></label>
+    <label>反白文字<input type="color" data-theme-color="--on-ink"></label>
+  </div>
+</section>
 
 <div id="rulesPanel" class="rules-panel hidden">
   <div class="rules-panel-head">规则栈（上层覆盖下层）</div>

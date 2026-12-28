@@ -5,26 +5,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>地城世界车卡工具</title>
 <style>
-:root{
+:root,:root .theme-swatch[data-theme-preview="default"]{
   /* ===== 主题配色：改这里即可整体换肤 ===== */
   /* 应用外壳（背景/工具栏） */
-  --bg:#20242c; --panel:#262b35; --panel2:#2d3340; --panel3:#38404e; --line:#3d4554;
-  --text:#e8eaf0; --muted:#98a2b3;
-  --accent:#c8a24b; --accent-hover:#d7b25e; --accent-ink:#1a1408;
-  --accent2:#5b8def; --accent2-dim:#2c3a4d; --accent2-ink:#cfe0f5; --accent2-line:#3d5470;
+  --bg:#20242c; --panel:color-mix(in srgb,var(--bg),var(--text) 4%); --panel2:color-mix(in srgb,var(--bg),var(--text) 8%); --panel3:color-mix(in srgb,var(--bg),var(--text) 14%); --line:color-mix(in srgb,var(--bg),var(--text) 20%);
+  --text:#e8eaf0; --muted:color-mix(in srgb,var(--text),var(--bg) 38%);
+  --accent:#c8a24b; --accent-hover:color-mix(in srgb,var(--accent),white 12%); --accent-ink:#1a1408;
+  --accent2:#5b8def; --accent2-dim:color-mix(in srgb,var(--accent2),var(--bg) 76%); --accent2-ink:#cfe0f5; --accent2-line:color-mix(in srgb,var(--accent2),var(--bg) 48%);
   /* 角色卡纸面 */
   --paper:#ffffff; --paper-2:#fafbfc; --ink:#1a1d24;
-  --ink-2:#333333; --ink-3:#555555; --ink-4:#777777; --ink-5:#999999;
-  --paperline:#cfd4dd;
-  --line-2:#9aa; --line-3:#bbb; --line-4:#ccc; --line-5:#ddd;
-  --warn:#b06a1a; --danger:#c0392b; --danger-bg:#fdecea;
-  --tag-bg:#e0e0e0; --tag-ink:#000000; --on-ink:#ffffff;
+  --ink-2:color-mix(in srgb,var(--ink),white 18%); --ink-3:color-mix(in srgb,var(--ink),white 34%); --ink-4:color-mix(in srgb,var(--ink),white 50%); --ink-5:color-mix(in srgb,var(--ink),white 64%);
+  --paperline:color-mix(in srgb,var(--paper),var(--ink) 18%);
+  --paper-accent:var(--ink); --paper-accent-soft:color-mix(in srgb,var(--paper),var(--paper-accent) 9%); --paperline-strong:color-mix(in srgb,var(--paper),var(--paper-accent) 34%);
+  --line-2:color-mix(in srgb,var(--paper),var(--ink) 36%); --line-3:color-mix(in srgb,var(--paper),var(--ink) 26%); --line-4:color-mix(in srgb,var(--paper),var(--ink) 20%); --line-5:color-mix(in srgb,var(--paper),var(--ink) 14%);
+  --warn:#b06a1a; --danger:#c0392b; --danger-bg:color-mix(in srgb,var(--paper),var(--danger) 10%);
+  --tag-bg:color-mix(in srgb,var(--paper),var(--ink) 12%); --tag-ink:var(--ink); --on-ink:#ffffff;
   /* 阴影与遮罩（换肤时可一并调整投影深浅 / 遮罩透明度） */
   --shadow:rgba(0,0,0,.4); --shadow-soft:rgba(0,0,0,.18); --scrim:rgba(0,0,0,.45);
   /* 资料边栏（默认跟随纸面，可单独覆盖以区别于角色卡） */
   --ref-paper:var(--paper); --ref-ink:var(--ink);
   --ref-ink-2:var(--ink-2); --ref-ink-3:var(--ink-3); --ref-ink-4:var(--ink-4); --ref-ink-5:var(--ink-5);
   --ref-paperline:var(--paperline); --ref-line-4:var(--line-4); --ref-line-5:var(--line-5);
+}
+:root[data-theme="parchment"],:root .theme-swatch[data-theme-preview="parchment"]{
+  --bg:#ded5c5;--text:#342d25;--accent:#94632c;--accent-ink:#fff9ed;
+  --accent2:#536f78;--accent2-ink:#243b40;
+  --paper:#fffaf0;--paper-2:#f5eddd;--ink:#332b22;
+  --warn:#82531e;--danger:#9b3f35;--tag-ink:#3a3025;
 }
 *{box-sizing:border-box}
 input,select,textarea,button{font-family:inherit}
@@ -41,6 +48,31 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 .toolbar button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
 .toolbar button.primary:hover{background:var(--accent-hover)}
 .toolbar button.mode-btn{background:var(--accent2);color:var(--on-ink);border-color:var(--accent2);font-weight:600}
+
+/* ===== 主题调色板 ===== */
+.theme-panel{position:fixed;z-index:150;top:62px;right:14px;width:min(360px,calc(100vw - 28px));padding:14px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 36px var(--shadow)}
+.theme-panel.hidden{display:none}
+.theme-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+.theme-panel-head strong,.theme-panel-head span{display:block}
+.theme-panel-head strong{font-size:14px}
+.theme-close{border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:14px}
+.theme-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.theme-preset{display:flex;align-items:center;gap:8px;min-width:0;padding:7px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;text-align:left;cursor:pointer}
+.theme-preset:hover,.theme-preset.active{border-color:var(--accent)}
+.theme-preset.active{box-shadow:inset 0 0 0 1px var(--accent)}
+.theme-swatch{display:flex;flex:none;width:30px;height:22px;overflow:hidden;border:1px solid var(--line);border-radius:4px}
+.theme-swatch i{flex:1}
+:root .theme-swatch i:nth-child(1){background:var(--bg)}
+:root .theme-swatch i:nth-child(2){background:var(--paper-accent)}
+:root .theme-swatch i:nth-child(3){background:var(--paper)}
+.theme-preset-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.theme-custom{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:13px;padding-top:12px;border-top:1px solid var(--line)}
+.theme-custom label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted)}
+.theme-custom input{appearance:none;-webkit-appearance:none;width:30px;height:22px;padding:0;background:transparent;border:0;border-radius:0;cursor:pointer}
+.theme-custom input::-webkit-color-swatch-wrapper{padding:0}
+.theme-custom input::-webkit-color-swatch,.theme-custom input::-moz-color-swatch{border:0;border-radius:0}
+.theme-panel-foot{display:flex;justify-content:flex-end;margin-top:12px}
+.theme-panel-foot button{padding:5px 9px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;cursor:pointer;font-size:11px}
 
 /* ===== 规则栈面板 ===== */
 .rules-panel{background:var(--panel);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-direction:column;gap:8px;position:sticky;top:53px;z-index:99;max-height:calc(100vh - 53px);overflow-y:auto}
@@ -119,9 +151,9 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 
 /* ===== 页头：职业名 + intro + charInfo ===== */
 .pb-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:10px;margin-bottom:12px}
-.pb-class{font-size:32px;font-weight:800;letter-spacing:1px;line-height:1.1}
+.pb-class{font-size:32px;font-weight:800;letter-spacing:1px;line-height:1.1;color:var(--paper-accent)}
 .intro-toggle{border:none;background:transparent;color:var(--ink-2);cursor:pointer;font-size:32px;line-height:1;padding:0 2px;vertical-align:middle}
-.intro-toggle:hover{color:var(--accent)}
+.intro-toggle:hover{color:var(--paper-accent)}
 .pb-intro{font-size:12.5px;color:var(--ink-2);line-height:1.6;margin:-6px 0 12px}
 .pb-intro.collapsed{display:none}
 
@@ -155,7 +187,7 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 /* 无 boundStat 的标记：另起一行横排居中，超宽换行 */
 .loose-flags{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:2px}
 .flag{border:1px solid var(--ink-5);background:transparent;color:var(--ink-4);border-radius:3px;padding:1px 5px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:3px;line-height:1.4;margin-top:2px}
-.flag:hover{border-color:var(--accent)}
+.flag:hover{border-color:var(--paper-accent)}
 .flag.on{color:var(--ink);border-color:var(--ink-3)}
 /* 标记档位：自己画的圆，填充比例由档位算出（--fill）。
    不走字体，所以档位切换时尺寸恒定；currentColor 让它跟着 .flag / .flag.on 变色。
@@ -166,12 +198,12 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 .trl{font-size:14px;color:var(--ink-4);margin:0 3px}
 .trl.on{color:var(--ink);font-weight:700}
 .trc{width:14px;height:14px;border:1px solid var(--ink-5);border-radius:2px;background:transparent;padding:0;cursor:pointer}
-.trc.on{background:var(--accent);border-color:var(--accent)}
+.trc.on{background:var(--paper-accent);border-color:var(--paper-accent)}
 /* --metric-w 是每列宽；整块宽度固定为 columns 栏，避免轨道格数撑开整块。
    数值格仍是固定宽；轨道格宽度随格数增长，最多占满整个 metrics 区，
    超过时只在自身内部压缩格子，不再影响其它字段。 */
 .metrics-grid{--metric-w:96px;--metric-gap:6px;--trc-size:14px;--trc-gap:3px;--trc-max:20px;--metric-pad:14px;display:flex;flex-wrap:wrap;justify-content:center;gap:var(--metric-gap);width:calc(var(--metric-w) * var(--metric-cols, 1) + var(--metric-gap) * (var(--metric-cols, 1) - 1));max-width:100%}
-.metric-field{flex:0 0 var(--metric-w);text-align:center;border:1px solid var(--line-3);border-radius:4px;padding:4px 6px;min-width:0}
+.metric-field{flex:0 0 var(--metric-w);text-align:center;border:1px solid var(--paperline-strong);border-radius:4px;padding:4px 6px;min-width:0}
 .metric-field.is-track{flex:0 1 var(--trc-w, auto);display:flex;flex-direction:column;justify-content:center;min-width:var(--metric-w);max-width:100%}
 .metric-field.is-track .k{overflow-wrap:anywhere}
 /* 轨道格的固有宽按 --trc-size 算（保底一栏），实际单格可长到 --trc-max；
@@ -211,7 +243,7 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 .metric-field .sel-wrap{width:calc(var(--metric-w) - 10px)}
 .metric-field .sel-wrap > input{width:auto;flex:1;min-width:0}
 .sel-caret{flex:none;border:none;background:transparent;color:var(--ink-4);cursor:pointer;padding:0;width:20px;height:20px;font-size:11px;line-height:1;align-self:center;display:flex;align-items:center;justify-content:center;border-radius:3px}
-.sel-caret:hover{color:var(--accent);background:var(--tag-bg)}
+.sel-caret:hover{color:var(--paper-accent);background:var(--paper-accent-soft)}
 .sel-menu{position:absolute;top:100%;left:0;min-width:100%;z-index:50;margin-top:2px;background:var(--paper);border:1px solid var(--line-3);border-radius:4px;box-shadow:0 4px 14px var(--shadow-soft);padding:2px;max-height:220px;overflow:auto}
 .sel-menu.hidden{display:none}
 .sel-opt{display:block;width:100%;border:none;background:transparent;color:var(--ink);text-align:left;white-space:nowrap;cursor:pointer;font-size:13px;font-weight:400;padding:4px 8px;border-radius:3px}
@@ -226,7 +258,7 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 .h3r input[type=number]::-webkit-outer-spin-button,.h3r input[type=number]::-webkit-inner-spin-button,
 .coins-input[type=number]::-webkit-outer-spin-button,.coins-input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .formula-link{margin:0;padding:0;border:none;background:none;color:inherit;font:inherit;text-decoration:none;cursor:pointer}
-.formula-link:hover{color:var(--accent);text-decoration:underline}
+.formula-link:hover{color:var(--paper-accent);text-decoration:underline}
 
 /* ===== 两栏 ===== */
 .pb-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
@@ -235,7 +267,7 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 /* plain 元素之间统一间隔（首个贴标题，其后每个间隔 6px） */
 .plain-el + .plain-el{margin-top:6px}
 .plain-el > .hint{margin-top:0}
-.pb-sec h3{margin:0 0 6px;font-size:13px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;border-bottom:1px solid var(--ink);padding-bottom:3px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.pb-sec h3{margin:0 0 6px;font-size:13px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--paper-accent);border-bottom:1px solid var(--paperline-strong);padding-bottom:3px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .pb-sec h3 small{font-weight:400;color:var(--ink-4);font-size:12px;text-transform:none;margin-left:4px}
 .pb-sec h3 .h3r{font-weight:400;font-size:12px;color:var(--ink-5);text-transform:none;letter-spacing:0;white-space:nowrap}
 .pb-sec h3 .h3r input{border:1px solid var(--line-5);border-radius:3px;padding:1px 3px;font-size:12px;background:var(--paper);color:var(--ink);width:52px;text-align:center}
@@ -250,15 +282,15 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
 .mv .mv-h .chk{flex:none;margin-top:3px}
 .mv .mv-n{font-weight:700;font-size:13px;flex:1}
 .mv .mv-n input{width:100%;border:none;border-bottom:1px dashed transparent;background:transparent;font-weight:700;font-size:13px;color:var(--ink)}
-.mv .mv-n input:focus{border-bottom-color:var(--accent);outline:none}
+.mv .mv-n input:focus{border-bottom-color:var(--paper-accent);outline:none}
 .mv .mv-t{font-size:12px;color:var(--ink-2);margin-top:3px}
 .mv .mv-t textarea{width:100%;border:1px solid var(--line-5);border-radius:3px;background:var(--paper-2);font-size:12px;min-height:34px;padding:5px 7px;resize:none;overflow:hidden;font-family:inherit;color:var(--ink);line-height:1.5}
 .mv .req{font-size:12px;color:var(--warn);font-weight:400;margin-left:6px;white-space:nowrap}
 .mv .mv-t p{margin:3px 0}
 .mv .mv-t ul{margin:3px 0;padding-left:18px}
 .mv .mv-t input.mbox,input.mbox{appearance:none;-webkit-appearance:none;width:13px;height:13px;border:1.5px solid var(--ink-4);border-radius:3px;background:var(--paper);vertical-align:-2px;margin:0 2px;cursor:pointer}
-.mv .mv-t input.mbox:hover,input.mbox:hover{border-color:var(--accent)}
-.mv .mv-t input.mbox:checked,input.mbox:checked{background:var(--ink);border-color:var(--ink)}
+.mv .mv-t input.mbox:hover,input.mbox:hover{border-color:var(--paper-accent)}
+.mv .mv-t input.mbox:checked,input.mbox:checked{background:var(--paper-accent);border-color:var(--paper-accent)}
 input.mbox:disabled{border-color:var(--ink-5);cursor:not-allowed;opacity:.5}
 input.mbox:disabled:hover{border-color:var(--ink-5)}
 .md p{margin:3px 0}
@@ -270,7 +302,7 @@ input.mbox:disabled:hover{border-color:var(--ink-5)}
 /* 下边距：分组内按钮后面可能紧跟无类别动作卡（.mv 没有 margin-top），不留则挤在一起 */
 .mv-add{margin-top:2px;margin-bottom:4px}
 .mv-add button{background:var(--paper);color:var(--ink);border:1px dashed var(--ink-5);border-radius:4px;padding:3px 8px;cursor:pointer;font-size:11.5px}
-.mv-add button:hover{border-color:var(--accent);color:var(--accent)}
+.mv-add button:hover{border-color:var(--paper-accent);color:var(--paper-accent)}
 
 /* ===== 选项 (勾选框) ===== */
 .opt{display:flex;align-items:flex-start;gap:7px;padding:3px 0;font-size:12.5px}
@@ -282,8 +314,8 @@ input.mbox:disabled:hover{border-color:var(--ink-5)}
 .choices-break{display:flex;align-items:flex-start}
 .choices-break .choices-label{white-space:nowrap;margin-right:0;padding-top:3px}
 .chk{appearance:none;-webkit-appearance:none;width:15px;height:15px;border:1.6px solid var(--ink-4);border-radius:3px;cursor:pointer;background:var(--paper);position:relative;flex:none}
-.chk:hover{border-color:var(--accent)}
-.chk:checked{background:var(--ink);border-color:var(--ink)}
+.chk:hover{border-color:var(--paper-accent)}
+.chk:checked{background:var(--paper-accent);border-color:var(--paper-accent)}
 .chk:checked::after{content:"✓";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--on-ink);font-size:11px;font-weight:700}
 .chk:disabled{opacity:.4;cursor:not-allowed}
 .opt .optt{flex:1}
@@ -298,8 +330,8 @@ input.mbox:disabled:hover{border-color:var(--ink-5)}
 .gear-group{margin-top:6px}
 .gear-prompt{font-size:12px;color:var(--ink-4)}
 .gear-prompt .tag{background:var(--paper-2);color:var(--ink-4);border:1px solid var(--ink-5);border-radius:3px;padding:0 3px;font-size:12px}
-.gear-add{border:1px solid var(--accent);background:transparent;color:var(--tag-ink);border-radius:4px;width:18px;height:18px;padding:0;font-size:12px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:none}
-.gear-add:hover{background:var(--accent);color:var(--accent-ink)}
+.gear-add{border:1px solid var(--paper-accent);background:transparent;color:var(--paper-accent);border-radius:4px;width:18px;height:18px;padding:0;font-size:12px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.gear-add:hover{background:var(--paper-accent);color:var(--paper)}
 .coins-input{border:1px solid var(--line-5);border-radius:3px;padding:3px 6px;background:var(--paper);color:var(--ink);font-size:13px}
 
 /* 内联填空位 [[key]] / [[key:内容]] */
@@ -328,7 +360,7 @@ input.mbox:disabled:hover{border-color:var(--ink-5)}
 .hint{font-size:12px;color:var(--ink-4);margin-top:4px}
 .addrow{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
 .addrow button{background:var(--paper);color:var(--ink);border:1px dashed var(--ink-5);border-radius:4px;padding:4px 10px;cursor:pointer;font-size:12px}
-.addrow button:hover{border-color:var(--accent);color:var(--accent)}
+.addrow button:hover{border-color:var(--paper-accent);color:var(--paper-accent)}
 .adv-tier{font-size:12.5px;color:var(--warn);font-weight:700;margin:8px 0 4px}
 .adv-tier.locked{opacity:.45}
 .adv-tier-note{font-size:11px;color:var(--ink-5);font-weight:400;margin:-2px 0 4px}
@@ -345,12 +377,12 @@ input.mbox:disabled:hover{border-color:var(--ink-5)}
 .print-sheet{display:none}
 @media print{
   @page{size:A4 portrait;margin:10mm}
-  :root{--print-size:8.5pt;--print-gap:6mm;--print-fill-min:25mm;--print-rule:var(--accent)}
+  :root{--print-size:8.5pt;--print-gap:6mm;--print-fill-min:25mm;--print-rule:var(--paperline-strong)}
   html,body{margin:0 !important;padding:0 !important;background:var(--paper) !important;color:var(--ink) !important}
   body{font-size:var(--print-size);line-height:1.35;print-color-adjust:exact;-webkit-print-color-adjust:exact}
   body:has(.print-sheet) .wrap{display:none}
   .print-sheet{display:block;overflow-wrap:anywhere}
-  .toolbar,.rules-panel,.ref,.drop-overlay{display:none !important}
+  .toolbar,.rules-panel,.theme-panel,.ref,.drop-overlay{display:none !important}
   .wrap{max-width:none;margin:0;padding:0}
   .main-cols{display:block}
   .playbook{position:static;max-width:none;margin:0;padding:0;border:0;border-radius:0;min-height:0;box-shadow:none;background:var(--paper);color:var(--ink)}
@@ -422,11 +454,34 @@ input.mbox:disabled:hover{border-color:var(--ink-5)}
   <button id="btnRulesPanel" title="管理规则栈">🗂 规则栈</button>
   <span class="spacer"></span>
   <button id="btnMode" class="mode-btn">👁 查看模式</button>
+  <button id="btnTheme" title="选择或自定义主题">🎨 主题</button>
   <select id="charSelect" title="切换角色"></select>
   <button id="btnAddChar" title="新建角色">新建</button>
   <button id="btnRosterPanel" title="管理角色簿">🗂 角色簿</button>
   <button class="primary" id="btnPrint">🖨 导出 PDF</button>
 </div>
+
+<section id="themePanel" class="theme-panel hidden" aria-label="主题设置">
+  <div class="theme-panel-head">
+    <strong>主题</strong>
+    <button id="btnThemeClose" class="theme-close" aria-label="关闭主题设置">✕</button>
+  </div>
+  <div class="theme-presets" id="themePresets"></div>
+  <div class="theme-custom">
+    <label>界面背景<input type="color" data-theme-color="--bg"></label>
+    <label>界面文字<input type="color" data-theme-color="--text"></label>
+    <label>主按钮<input type="color" data-theme-color="--accent"></label>
+    <label>主按钮文字<input type="color" data-theme-color="--accent-ink"></label>
+    <label>模式按钮<input type="color" data-theme-color="--accent2"></label>
+    <label>模式按钮文字<input type="color" data-theme-color="--accent2-ink"></label>
+    <label>卡片底色<input type="color" data-theme-color="--paper"></label>
+    <label>卡片文字<input type="color" data-theme-color="--ink"></label>
+    <label>警告文字<input type="color" data-theme-color="--warn"></label>
+    <label>危险操作<input type="color" data-theme-color="--danger"></label>
+    <label>标签文字<input type="color" data-theme-color="--tag-ink"></label>
+    <label>反白文字<input type="color" data-theme-color="--on-ink"></label>
+  </div>
+</section>
 
 <div id="rulesPanel" class="rules-panel hidden">
   <div class="rules-panel-head">规则栈（上层覆盖下层）</div>
@@ -2930,7 +2985,63 @@ APP_ROOT.addEventListener("click", e => {
   }
 });
 
+const THEME_PRESETS = [{id:"default", name:"默认深色"}, {id:"parchment", name:"暖纸浅色"}];
+const THEME_BASE_VARS = ["--bg","--panel","--panel2","--panel3","--line","--text","--muted","--accent","--accent-hover","--accent-ink","--accent2","--accent2-dim","--accent2-ink","--accent2-line","--paper","--paper-2","--ink","--ink-2","--ink-3","--ink-4","--ink-5","--paperline","--paper-accent","--paper-accent-soft","--paperline-strong","--line-2","--line-3","--line-4","--line-5","--warn","--danger","--danger-bg","--tag-bg","--tag-ink","--on-ink"];
+let activeThemeColors = {};
+
+function themeColorHex(name){
+  const rgb = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  if(/^#[0-9a-f]{6}$/i.test(rgb)) return rgb;
+  const m = rgb.match(/^rgba?\((\d+)[, ]+\s*(\d+)[, ]+\s*(\d+)/i);
+  return m ? "#" + m.slice(1, 4).map(n => (+n).toString(16).padStart(2, "0")).join("") : "#000000";
+}
+function renderThemePicker(){
+  $id("themePresets").innerHTML = THEME_PRESETS.map(theme => `<button type="button" class="theme-preset${theme.id === (activeThemeColors.id || "default") ? " active" : ""}" data-theme-id="${theme.id}"><span class="theme-swatch" data-theme-preview="${theme.id}"><i></i><i></i><i></i></span><span class="theme-preset-name">${theme.name}</span></button>`).join("");
+  $qa("[data-theme-color]").forEach(input => { input.value = themeColorHex(input.dataset.themeColor); });
+}
+function persistTheme(){
+  try{ localStorage.setItem("dw-theme", JSON.stringify(activeThemeColors)); }
+  catch(e){}
+}
+function applyTheme(id){
+  const theme = THEME_PRESETS.find(item => item.id === id) || THEME_PRESETS[0];
+  activeThemeColors = {id: theme.id, colors:{}};
+  document.documentElement.dataset.theme = theme.id;
+  THEME_BASE_VARS.forEach(name => document.documentElement.style.removeProperty(name));
+  renderThemePicker();
+  persistTheme();
+}
+function applyThemeColor(name, value){
+  document.documentElement.style.setProperty(name, value);
+  const base = activeThemeColors.id === "custom" ? activeThemeColors.base : activeThemeColors.id || "default";
+  document.documentElement.dataset.theme = base;
+  activeThemeColors.base = base;
+  activeThemeColors.id = "custom";
+  activeThemeColors.colors[name] = value;
+  renderThemePicker();
+  persistTheme();
+}
+function initThemePicker(){
+  let stored = null;
+  try{ stored = JSON.parse(localStorage.getItem("dw-theme") || "null"); }catch(e){}
+  const preset = stored && THEME_PRESETS.find(item => item.id === stored.id);
+  if(preset) applyTheme(preset.id);
+  else if(stored && stored.id === "custom" && stored.colors){
+    activeThemeColors = {id:"custom", colors:{}};
+    document.documentElement.dataset.theme = THEME_PRESETS.some(theme => theme.id === stored.base) ? stored.base : "default";
+    THEME_BASE_VARS.forEach(name => document.documentElement.style.removeProperty(name));
+    Object.entries(stored.colors).forEach(([name, value]) => {
+      if(THEME_BASE_VARS.includes(name) && /^#[0-9a-f]{6}$/i.test(value)){
+        document.documentElement.style.setProperty(name, value);
+        activeThemeColors.colors[name] = value;
+      }
+    });
+    renderThemePicker();
+  } else applyTheme("default");
+}
+
 function bind(){
+  initThemePicker();
   $id("btnMode").addEventListener("click", () => {
     const ds = refDetailsState();
     STATE.mode = STATE.mode === "edit" ? "view" : "edit";
@@ -2949,6 +3060,13 @@ function bind(){
   $id("btnRulesPanel").addEventListener("click", () => {
     $id("rulesPanel").classList.toggle("hidden");
   });
+  $id("btnTheme").addEventListener("click", () => $id("themePanel").classList.toggle("hidden"));
+  $id("btnThemeClose").addEventListener("click", () => $id("themePanel").classList.add("hidden"));
+  $id("themePresets").addEventListener("click", e => {
+    const button = e.target.closest("[data-theme-id]");
+    if(button) applyTheme(button.dataset.themeId);
+  });
+  $qa("[data-theme-color]").forEach(input => input.addEventListener("input", () => applyThemeColor(input.dataset.themeColor, input.value)));
   $id("btnClearRules").addEventListener("click", clearRules);
   $id("btnPrint").addEventListener("click", () => window.print());
   window.addEventListener("beforeprint", preparePrint);

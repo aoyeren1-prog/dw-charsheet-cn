@@ -486,7 +486,63 @@ APP_ROOT.addEventListener("click", e => {
   }
 });
 
+const THEME_PRESETS = [{id:"default", name:"默认深色"}, {id:"parchment", name:"暖纸浅色"}];
+const THEME_BASE_VARS = ["--bg","--panel","--panel2","--panel3","--line","--text","--muted","--accent","--accent-hover","--accent-ink","--accent2","--accent2-dim","--accent2-ink","--accent2-line","--paper","--paper-2","--ink","--ink-2","--ink-3","--ink-4","--ink-5","--paperline","--paper-accent","--paper-accent-soft","--paperline-strong","--line-2","--line-3","--line-4","--line-5","--warn","--danger","--danger-bg","--tag-bg","--tag-ink","--on-ink"];
+let activeThemeColors = {};
+
+function themeColorHex(name){
+  const rgb = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  if(/^#[0-9a-f]{6}$/i.test(rgb)) return rgb;
+  const m = rgb.match(/^rgba?\((\d+)[, ]+\s*(\d+)[, ]+\s*(\d+)/i);
+  return m ? "#" + m.slice(1, 4).map(n => (+n).toString(16).padStart(2, "0")).join("") : "#000000";
+}
+function renderThemePicker(){
+  $id("themePresets").innerHTML = THEME_PRESETS.map(theme => `<button type="button" class="theme-preset${theme.id === (activeThemeColors.id || "default") ? " active" : ""}" data-theme-id="${theme.id}"><span class="theme-swatch" data-theme-preview="${theme.id}"><i></i><i></i><i></i></span><span class="theme-preset-name">${theme.name}</span></button>`).join("");
+  $qa("[data-theme-color]").forEach(input => { input.value = themeColorHex(input.dataset.themeColor); });
+}
+function persistTheme(){
+  try{ localStorage.setItem("dw-theme", JSON.stringify(activeThemeColors)); }
+  catch(e){}
+}
+function applyTheme(id){
+  const theme = THEME_PRESETS.find(item => item.id === id) || THEME_PRESETS[0];
+  activeThemeColors = {id: theme.id, colors:{}};
+  document.documentElement.dataset.theme = theme.id;
+  THEME_BASE_VARS.forEach(name => document.documentElement.style.removeProperty(name));
+  renderThemePicker();
+  persistTheme();
+}
+function applyThemeColor(name, value){
+  document.documentElement.style.setProperty(name, value);
+  const base = activeThemeColors.id === "custom" ? activeThemeColors.base : activeThemeColors.id || "default";
+  document.documentElement.dataset.theme = base;
+  activeThemeColors.base = base;
+  activeThemeColors.id = "custom";
+  activeThemeColors.colors[name] = value;
+  renderThemePicker();
+  persistTheme();
+}
+function initThemePicker(){
+  let stored = null;
+  try{ stored = JSON.parse(localStorage.getItem("dw-theme") || "null"); }catch(e){}
+  const preset = stored && THEME_PRESETS.find(item => item.id === stored.id);
+  if(preset) applyTheme(preset.id);
+  else if(stored && stored.id === "custom" && stored.colors){
+    activeThemeColors = {id:"custom", colors:{}};
+    document.documentElement.dataset.theme = THEME_PRESETS.some(theme => theme.id === stored.base) ? stored.base : "default";
+    THEME_BASE_VARS.forEach(name => document.documentElement.style.removeProperty(name));
+    Object.entries(stored.colors).forEach(([name, value]) => {
+      if(THEME_BASE_VARS.includes(name) && /^#[0-9a-f]{6}$/i.test(value)){
+        document.documentElement.style.setProperty(name, value);
+        activeThemeColors.colors[name] = value;
+      }
+    });
+    renderThemePicker();
+  } else applyTheme("default");
+}
+
 function bind(){
+  initThemePicker();
   $id("btnMode").addEventListener("click", () => {
     const ds = refDetailsState();
     STATE.mode = STATE.mode === "edit" ? "view" : "edit";
@@ -505,6 +561,13 @@ function bind(){
   $id("btnRulesPanel").addEventListener("click", () => {
     $id("rulesPanel").classList.toggle("hidden");
   });
+  $id("btnTheme").addEventListener("click", () => $id("themePanel").classList.toggle("hidden"));
+  $id("btnThemeClose").addEventListener("click", () => $id("themePanel").classList.add("hidden"));
+  $id("themePresets").addEventListener("click", e => {
+    const button = e.target.closest("[data-theme-id]");
+    if(button) applyTheme(button.dataset.themeId);
+  });
+  $qa("[data-theme-color]").forEach(input => input.addEventListener("input", () => applyThemeColor(input.dataset.themeColor, input.value)));
   $id("btnClearRules").addEventListener("click", clearRules);
   $id("btnPrint").addEventListener("click", () => window.print());
   window.addEventListener("beforeprint", preparePrint);
