@@ -134,6 +134,7 @@ function rerenderHeader(){
   const el = $id("pb-header");
   if(!el || !cls) return;
   el.innerHTML = renderHeader(cls);
+  autosizeIn(el);
 }
 function rerenderArea(areaKey){
   const cls = getClass(activeChar().classId);
@@ -200,6 +201,9 @@ function numberControl(f, val, scope, key){
 
 function renderFieldControl(f, val){
   if(f.type === "track") return renderFieldTrack(f, val);
+  if(f.type === "fillbox"){
+    return `<textarea class="fillbox" data-field-scope="field" data-field-key="${esc(f.id)}" placeholder="${esc(f.tip || "")}">${esc(val == null ? "" : val)}</textarea>`;
+  }
   if(!fieldEditable(f)) return `<span class="v">${esc(!isFilled(val) ? "—" : val)}</span>`;
 
   const bind = `data-field-scope="field" data-field-key="${esc(f.id)}"`;
@@ -271,7 +275,8 @@ function renderMetricsBlock(header){
   const fields = cfg.fields.map(f => {
     const hint = f.formula ? `<div class="formula">${formulaHint(f.formula, f.id)}</div>` : "";
     const isTrack = f.type === "track";
-    const cls = isTrack ? "metric-field is-track" : "metric-field";
+    const cls = isTrack ? "metric-field is-track"
+      : (f.type === "fillbox" ? "metric-field is-fillbox" : "metric-field");
     const slots = isTrack ? Math.max(0, parseInt(f.slots, 10) || 0) : 0;
     const style = slots
       ? ` style="--trc-w:calc(${slots} * var(--trc-size) + (${slots} - 1) * var(--trc-gap) + var(--metric-pad))"`
