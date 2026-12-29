@@ -185,11 +185,11 @@
 |---|---|---|---|
 | `id` | string | 是 | 存储键，存入 `char.fields[id]` |
 | `label` | string | 否 | 显示名 |
-| `type` | string | 是 | `text` / `number` / `select` / `track` |
-| `min` / `max` | number | 否 | `number` 的范围限制 |
+| `type` | string | 是 | `text` / `number` / `select` / `track` / `fillbox` |
+| `min` / `max` | number | 否 | 仅 `number` 类型：范围限制 |
 | `default` | any | 否 | 初值 |
-| `view` | string | 否 | `"editable"` 时查看模式下仍可改 |
-| `formula` | string | 否 | **仅 metrics**：显示公式提示与 ⟳ 按钮 |
+| `view` | string | 否 | `"editable"` 时查看模式下仍可改（`fillbox` 不可调，始终可编辑） |
+| `formula` | string | 否 | 显示公式提示与 ⟳ 按钮 |
 | `slots` | number | 否 | 仅 `track` 类型：格数 |
 | `options` | string[] | 否 | 仅 `select` 类型：候选项 |
 | `tip` | string | 否 | 输入框 placeholder |
@@ -207,6 +207,7 @@
     {"id": "hpMax", "label": "最大生命", "type": "number", "min": 0, "formula": "基础生命+体质"},
     {"id": "armor", "label": "护甲", "type": "number", "min": 0},
     {"id": "damage", "label": "伤害", "type": "text"}
+    {"id": "note", "label": "其他笔记", "type": "fillbox", "tip": "键入其他笔记……"}
   ]
 }
 ```

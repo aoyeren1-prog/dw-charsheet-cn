@@ -284,6 +284,7 @@ APP_ROOT.addEventListener("input", e => {
     } else {
       char.fields[key] = t.type === "number" ? parseNumOrNull(t.value) : t.value;
     }
+    if(t.tagName === "TEXTAREA") autosize(t);
     refreshMods();
     save(); return;
   }

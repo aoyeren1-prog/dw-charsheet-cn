@@ -203,6 +203,11 @@ body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft Ya
    放不下时在卡内缩格，不换行 */
 .metric-field.is-track .track{display:grid;grid-template-columns:repeat(var(--trc-n),minmax(0,var(--trc-max)));gap:var(--trc-gap);align-items:center;justify-content:center}
 .metric-field.is-track .track .trc{width:100%;height:auto;aspect-ratio:1;min-width:0}
+/* metrics 里的 fillbox：占满整行，复用 .fillbox 的自动高度 */
+.metric-field.is-fillbox{flex:1 0 100%;display:flex;flex-direction:column;text-align:left;min-width:0;max-width:100%}
+.metric-field.is-fillbox:focus-within{border-color:var(--paper-accent)}
+.metric-field.is-fillbox .k{text-align:left}
+.metric-field.is-fillbox .fillbox{border:none;border-radius:0;padding:0;min-height:44px;background:transparent;outline:none}
 .metric-field .k{font-size:13px;color:var(--ink-3)}
 .metric-field .v{font-size:22px;font-weight:800}
 /* 宽度必须是确定值：input 不写宽时固有宽约 20 字符，而 width:100% 在固有宽计算中被当作 auto 忽略 */
